@@ -2,14 +2,15 @@ cmake_minimum_required(VERSION 3.24)
 
 cmake_policy(SET CMP0091 NEW)
 
-# Use Release for CMake's compiler-identification try_compile checks on
-# multi-config Visual Studio generators.
+# Force CMake compiler-identification test project to Release so it does not
+# produce a Debug CompilerIdCXX.exe needing VCRUNTIME140D.dll/ucrtbased.dll.
 set(CMAKE_TRY_COMPILE_CONFIGURATION "Release" CACHE STRING
     "Configuration used for CMake compiler checks"
     FORCE
 )
 
-# Static MSVC runtime (/MT) for every configuration. Must be before project().
+# Static MSVC runtime (/MT) for the actual application.
+# Must be before project().
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded" CACHE STRING
     "Use the statically linked MSVC runtime"
     FORCE
@@ -63,8 +64,9 @@ if(NOT EXISTS "${APP_MANIFEST}")
     message(FATAL_ERROR "Application manifest not found: ${APP_MANIFEST}")
 endif()
 
-# Do NOT list ${APP_MANIFEST} in add_executable() sources — the VS generator
-# would add a broken post-build mt.exe step. Embed via the linker instead.
+# Do NOT include ${APP_MANIFEST} in add_executable().
+# The VS generator would add a post-build mt.exe step whose -outputresource:
+# argument fails on newer VS/SDK versions. Embed via linker below.
 add_executable(PortableAutoClicker WIN32
     src/main.cpp
     src/config.hpp
@@ -115,6 +117,7 @@ set_target_properties(PortableAutoClicker PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/out"
 )
 
+# Embed src/app.manifest via the MSVC linker.
 target_link_options(PortableAutoClicker PRIVATE
     "/MANIFEST:EMBED"
     "/MANIFESTINPUT:${APP_MANIFEST}"
@@ -122,4 +125,3 @@ target_link_options(PortableAutoClicker PRIVATE
 
 message(STATUS "PortableAutoClicker configured for Windows 10/11 x64.")
 message(STATUS "MSVC runtime: statically linked (/MT).")
-message(STATUS "Application manifest embedded via linker: ${APP_MANIFEST}")
