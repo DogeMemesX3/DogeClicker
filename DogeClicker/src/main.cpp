@@ -38,11 +38,6 @@
 
 // -----------------------------------------------------------------------------
 // Forward declaration of the Win32 backend's WndProc handler.
-//
-// Newer ImGui versions intentionally comment this out of imgui_impl_win32.h.
-// The symbol is still defined and exported in imgui_impl_win32.cpp, so we
-// declare it at global scope. Calls from namespace autoclicker_app resolve
-// to this global declaration.
 // -----------------------------------------------------------------------------
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
@@ -79,6 +74,11 @@ constexpr float HEADER_HEIGHT = 42.0f;
 
 constexpr double MIN_VARIANCE_CPS = 0.0;
 constexpr double MAX_VARIANCE_CPS = 10.0;
+
+// Render pacing (ms).
+constexpr ULONGLONG ACTIVE_FRAME_INTERVAL_MS = 16;  // ~60 FPS max when interacting
+constexpr ULONGLONG BUSY_FRAME_INTERVAL_MS = 100;   // 10 FPS when clicking in background
+constexpr ULONGLONG IDLE_FRAME_INTERVAL_MS = 500;   // 2 FPS when idle visible
 
 // -----------------------------------------------------------------------------
 // Color helpers
@@ -142,7 +142,9 @@ struct GraphicsState {
 
         D3D_FEATURE_LEVEL obtained_level{};
 
-        UINT creation_flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+        // ImGui's DX11 backend uses RGBA8 textures, so BGRA support is not
+        // needed. SINGLETHREADED trims internal driver synchronization overhead.
+        UINT creation_flags = D3D11_CREATE_DEVICE_SINGLETHREADED;
 
         HRESULT result = D3D11CreateDeviceAndSwapChain(
             nullptr,
@@ -381,18 +383,17 @@ struct AppState {
             // Randomization variance control was removed; keep CPS exact.
             profile.cps_variance = 0.0;
 
+            // Duty cycle now allows 0% through 95%.
             profile.click_duty_cycle = std::clamp(
                 std::isfinite(profile.click_duty_cycle)
                     ? profile.click_duty_cycle
                     : 50.0,
-                5.0,
+                0.0,
                 95.0
             );
 
-            // Keep the hold floor at its minimum so the Click Duty Cycle
-            // setting is respected across the full 1-200 CPS range without
-            // a hidden floor clamping high-CPS hold times.
-            profile.min_hold_floor_ms = 0.5;
+            // No hidden hold floor: 0% duty cycle means 0 ms hold.
+            profile.min_hold_floor_ms = 0.0;
         }
 
         selected_profile_index = 0;
@@ -452,12 +453,12 @@ struct AppState {
             std::isfinite(profile.click_duty_cycle)
                 ? profile.click_duty_cycle
                 : 50.0,
-            5.0,
+            0.0,
             95.0
         );
 
-        // Minimal floor so duty cycle controls hold/release precisely.
-        settings.min_hold_floor_ms = 0.5;
+        // No hidden hold floor so 0% duty cycle is actually 0 ms hold.
+        settings.min_hold_floor_ms = 0.0;
 
         return settings;
     }
@@ -1123,20 +1124,21 @@ void DrawTimingBar(
 
     const double period_ms = 1000.0 / cps;
 
+    // Duty cycle allowed range is now 0% - 95%.
     const double requested_hold_ms =
         period_ms *
-        std::clamp(profile.click_duty_cycle, 5.0, 95.0) /
+        std::clamp(profile.click_duty_cycle, 0.0, 95.0) /
         100.0;
 
     const double hold_floor_ms = std::clamp(
         profile.min_hold_floor_ms,
-        0.5,
+        0.0,
         40.0
     );
 
     const double hold_ms = std::clamp(
         (std::max)(requested_hold_ms, hold_floor_ms),
-        0.001,
+        0.0,
         period_ms * 0.95
     );
 
@@ -1467,8 +1469,8 @@ void DrawClickerTab(AppState& app) {
         engine_settings_changed = true;
     }
 
-    // Click Duty Cycle text input
-    ImGui::TextUnformatted("Click Duty Cycle % (5 - 95)");
+    // Click Duty Cycle text input (now allows 0% - 95%)
+    ImGui::TextUnformatted("Click Duty Cycle % (0 - 95)");
 
     double duty = profile.click_duty_cycle;
 
@@ -1493,7 +1495,7 @@ void DrawClickerTab(AppState& app) {
             std::isfinite(profile.click_duty_cycle)
                 ? profile.click_duty_cycle
                 : 50.0,
-            5.0,
+            0.0,
             95.0
         );
         engine_settings_changed = true;
@@ -2092,8 +2094,33 @@ bool InitializeRuntime(AppState& app) noexcept {
 }
 
 // -----------------------------------------------------------------------------
-// Rendering
+// Rendering and event-driven idle detection
 // -----------------------------------------------------------------------------
+
+bool IsCursorOverWindow(HWND hwnd) noexcept {
+    POINT cursor{};
+
+    if (!GetCursorPos(&cursor)) {
+        return false;
+    }
+
+    const HWND window_under_cursor = WindowFromPoint(cursor);
+
+    if (window_under_cursor == nullptr) {
+        return false;
+    }
+
+    const HWND root = GetAncestor(
+        window_under_cursor,
+        GA_ROOT
+    );
+
+    return root == hwnd;
+}
+
+bool IsWindowForeground(HWND hwnd) noexcept {
+    return GetForegroundWindow() == hwnd;
+}
 
 bool RenderOneFrame(AppState& app) noexcept {
     if (g_graphics.context == nullptr ||
@@ -2169,6 +2196,9 @@ void RunMessageLoop(AppState& app) {
 
     bool quit = false;
 
+    bool first_frame_rendered = false;
+    ULONGLONG last_render_time = 0;
+
     while (!quit) {
         while (PeekMessageW(
             &message,
@@ -2194,17 +2224,52 @@ void RunMessageLoop(AppState& app) {
             break;
         }
 
+        // Minimized or hidden -> block until a message arrives. 0% CPU.
         if (IsIconic(app.hwnd) ||
             !IsWindowVisible(app.hwnd)) {
             WaitMessage();
             continue;
         }
 
-        // Always render the first frame immediately. Do not gate rendering on
-        // DXGI occlusion or foreground/hover checks before the first present:
-        // Present(0, DXGI_PRESENT_TEST) on a never-presented swap chain can
-        // report occluded, and WaitMessage() would then block forever before
-        // anything is ever drawn (window appears invisible).
+        const bool user_interacting =
+            IsWindowForeground(app.hwnd) ||
+            IsCursorOverWindow(app.hwnd);
+
+        const bool background_busy =
+            app.engine.IsActive() ||
+            app.capture_target != CaptureTarget::None;
+
+        const ULONGLONG now = GetTickCount64();
+
+        ULONGLONG interval_ms = IDLE_FRAME_INTERVAL_MS;
+
+        if (user_interacting) {
+            interval_ms = ACTIVE_FRAME_INTERVAL_MS;
+        } else if (background_busy) {
+            interval_ms = BUSY_FRAME_INTERVAL_MS;
+        }
+
+        const ULONGLONG elapsed =
+            (last_render_time == 0)
+                ? interval_ms
+                : (now - last_render_time);
+
+        if (first_frame_rendered && elapsed < interval_ms) {
+            const DWORD wait_ms = static_cast<DWORD>(
+                interval_ms - elapsed
+            );
+
+            MsgWaitForMultipleObjects(
+                0,
+                nullptr,
+                FALSE,
+                wait_ms,
+                QS_ALLINPUT
+            );
+
+            continue;
+        }
+
         if (!RenderOneFrame(app)) {
             MessageBoxW(
                 app.hwnd,
@@ -2215,6 +2280,9 @@ void RunMessageLoop(AppState& app) {
 
             break;
         }
+
+        first_frame_rendered = true;
+        last_render_time = GetTickCount64();
     }
 }
 
@@ -2233,7 +2301,7 @@ int WINAPI wWinMain(
     using namespace autoclicker_app;
 
     SetProcessDpiAwarenessContext(
-        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+       DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
     );
 
     AppState app;
