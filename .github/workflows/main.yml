@@ -7,20 +7,30 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Configure
+      - name: Configure CMake
         shell: cmd
-        run: cmake -S . -B build -G "Visual Studio 18 2026" -A x64
+        run: cmake -S DogeClicker -B build -G "Visual Studio 18 2026" -A x64
 
-      - name: Build
+      - name: Build Release executable
         shell: cmd
         run: cmake --build build --config Release --parallel
 
-      - name: Upload executable
+      - name: Verify PortableAutoClicker.exe exists
+        shell: cmd
+        run: |
+          if not exist build\out\PortableAutoClicker.exe (
+            echo ERROR: PortableAutoClicker.exe was not produced.
+            exit /b 1
+          )
+
+      - name: Upload PortableAutoClicker.exe
         uses: actions/upload-artifact@v4
         with:
           name: PortableAutoClicker
           path: build/out/PortableAutoClicker.exe
-          
+          if-no-files-found: error
