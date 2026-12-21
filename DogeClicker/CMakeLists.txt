@@ -3,91 +3,17 @@ cmake_minimum_required(VERSION 3.24)
 cmake_policy(SET CMP0091 NEW)
 
 # Use Release for CMake's compiler-identification try_compile checks on
-# multi-config Visual Studio generators, so it links against the release CRT
-# instead of the debug CRT.
+# multi-config Visual Studio generators.
 set(CMAKE_TRY_COMPILE_CONFIGURATION "Release" CACHE STRING
     "Configuration used for CMake compiler checks"
     FORCE
 )
 
-# Static MSVC runtime (/MT) for every configuration.
-# Must be set BEFORE project().
+# Static MSVC runtime (/MT) for every configuration. Must be before project().
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded" CACHE STRING
     "Use the statically linked MSVC runtime"
     FORCE
 )
-
-# -----------------------------------------------------------------------------
-# Add VS CRT and Windows SDK ucrt directories to PATH before project().
-#
-# This helps when CMake is launched outside a fully initialized Developer
-# Command Prompt (e.g. VS Code CMake Tools), where CompilerIdCXX.exe might
-# otherwise fail to find VCRUNTIME140D.dll / ucrtbased.dll.
-#
-# Note: Do NOT write $ENV{ProgramFiles(x86)} in CMake — parentheses in the
-# variable name are a CMake syntax error. Read it through cmd.exe instead.
-# -----------------------------------------------------------------------------
-if(WIN32)
-    execute_process(
-        COMMAND cmd /c "echo %ProgramFiles(x86)%"
-        OUTPUT_VARIABLE _pf86
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET
-    )
-
-    if(_pf86)
-        file(TO_CMAKE_PATH "${_pf86}" _pf86_cmake)
-    else()
-        set(_pf86_cmake "C:/Program Files (x86)")
-    endif()
-
-    set(_vswhere "${_pf86_cmake}/Microsoft Visual Studio/Installer/vswhere.exe")
-    set(_vs_install_cmake "")
-
-    if(EXISTS "${_vswhere}")
-        execute_process(
-            COMMAND "${_vswhere}"
-                -latest
-                -products *
-                -property installationPath
-            OUTPUT_VARIABLE _vs_install
-            OUTPUT_STRIP_TRAILING_WHITESPACE
-            ERROR_QUIET
-        )
-
-        if(_vs_install)
-            file(TO_CMAKE_PATH "${_vs_install}" _vs_install_cmake)
-        endif()
-    endif()
-
-    set(_extra_path_dirs "")
-
-    if(_vs_install_cmake)
-        file(GLOB _debug_crt_x64
-            "${_vs_install_cmake}/VC/Redist/MSVC/*/debug_nonredist/x64/Microsoft.VC*.DebugCRT"
-        )
-        file(GLOB _release_crt_x64
-            "${_vs_install_cmake}/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT"
-        )
-        list(APPEND _extra_path_dirs ${_debug_crt_x64} ${_release_crt_x64})
-    endif()
-
-    file(GLOB _ucrt_x64
-        "${_pf86_cmake}/Windows Kits/10/bin/*/x64/ucrt"
-    )
-    list(APPEND _extra_path_dirs ${_ucrt_x64})
-
-    if(_extra_path_dirs)
-        set(_native_paths "")
-        foreach(_dir IN LISTS _extra_path_dirs)
-            file(TO_NATIVE_PATH "${_dir}" _native_dir)
-            list(APPEND _native_paths "${_native_dir}")
-        endforeach()
-
-        list(JOIN _native_paths ";" _joined_paths)
-        set(ENV{PATH} "${_joined_paths};$ENV{PATH}")
-    endif()
-endif()
 
 project(PortableAutoClicker
     VERSION 1.0.0
@@ -105,8 +31,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(FetchContent)
 
-# ImGui is fetched during configuration/build. The resulting application
-# does not perform network requests at runtime.
 FetchContent_Declare(
     imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
@@ -139,10 +63,8 @@ if(NOT EXISTS "${APP_MANIFEST}")
     message(FATAL_ERROR "Application manifest not found: ${APP_MANIFEST}")
 endif()
 
-# Do NOT list ${APP_MANIFEST} in add_executable() sources. The Visual Studio
-# generator would register it as a Manifest item and add a post-build mt.exe
-# step whose -outputresource: argument is broken on newer VS/SDK versions
-# (mt.exe: general error c101008d). Embed via the linker instead.
+# Do NOT list ${APP_MANIFEST} in add_executable() sources — the VS generator
+# would add a broken post-build mt.exe step. Embed via the linker instead.
 add_executable(PortableAutoClicker WIN32
     src/main.cpp
     src/config.hpp
@@ -184,7 +106,6 @@ target_link_libraries(PortableAutoClicker PRIVATE
     gdi32.lib
 )
 
-# Keep the executable in a predictable location for CI packaging.
 set_target_properties(PortableAutoClicker PROPERTIES
     OUTPUT_NAME "PortableAutoClicker"
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out"
@@ -194,9 +115,6 @@ set_target_properties(PortableAutoClicker PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/out"
 )
 
-# Embed src/app.manifest directly through link.exe.
-# /MANIFEST:EMBED     -> merge and embed manifest in the .exe
-# /MANIFESTINPUT:file -> merge our custom manifest
 target_link_options(PortableAutoClicker PRIVATE
     "/MANIFEST:EMBED"
     "/MANIFESTINPUT:${APP_MANIFEST}"
