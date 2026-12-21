@@ -34,9 +34,12 @@ jobs:
 
       - name: Configure x64 Release build
         run: |
-          cmake -S . -B build -A x64 `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          $vsDevCmd = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find "Common7\Tools\VsDevCmd.bat" | Select-Object -First 1
+          if (-not $vsDevCmd) {
+            throw "Could not find VsDevCmd.bat"
+          }
+
+          cmd.exe /c "`"$vsDevCmd`" -arch=x64 -host_arch=x64 && cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"
 
       - name: Build
         run: |
