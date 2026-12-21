@@ -36,6 +36,24 @@
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
 
+// -----------------------------------------------------------------------------
+// Forward declaration of the Win32 backend's WndProc handler.
+//
+// Newer ImGui versions intentionally comment this out of imgui_impl_win32.h
+// so the header doesn't have to include <windows.h>. The symbol IS still
+// defined (and exported via IMGUI_IMPL_API) in imgui_impl_win32.cpp, so we
+// re-declare it here at GLOBAL scope. Calls from inside namespace
+// autoclicker_app then resolve to this global declaration and link against
+// the real definition.
+// -----------------------------------------------------------------------------
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
+    HWND hWnd,
+    UINT msg,
+    WPARAM wParam,
+    LPARAM lParam
+);
+
 namespace autoclicker_app {
 
 using autoclicker::AppConfig;
@@ -1895,11 +1913,6 @@ void DrawMainWindow(AppState& app) {
 // -----------------------------------------------------------------------------
 // Window procedure
 // -----------------------------------------------------------------------------
-
-// NOTE: ImGui_ImplWin32_WndProcHandler is already declared at global scope
-// by <imgui_impl_win32.h>. Do NOT re-declare it inside namespace
-// autoclicker_app, or the linker will look for
-// autoclicker_app::ImGui_ImplWin32_WndProcHandler and fail with LNK2019.
 
 LRESULT CALLBACK MainWindowProc(
     HWND hwnd,
