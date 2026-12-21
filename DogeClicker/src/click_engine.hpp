@@ -83,14 +83,16 @@ public:
             ? std::clamp(profile.cps_variance, 0.0, 100.0)
             : 0.0;
 
+        // Allow 0% duty cycle through 95%.
         const double duty = std::isfinite(profile.click_duty_cycle)
-            ? std::clamp(profile.click_duty_cycle, 5.0, 95.0)
+            ? std::clamp(profile.click_duty_cycle, 0.0, 95.0)
             : 50.0;
 
+        // Allow 0 ms hold floor.
         const double hold_floor =
             std::isfinite(profile.min_hold_floor_ms)
-                ? std::clamp(profile.min_hold_floor_ms, 0.5, 40.0)
-                : 4.0;
+                ? std::clamp(profile.min_hold_floor_ms, 0.0, 40.0)
+                : 0.0;
 
         target_cps_.store(cps, std::memory_order_relaxed);
         cps_variance_.store(variance, std::memory_order_relaxed);
@@ -276,11 +278,6 @@ private:
                 continue;
             }
 
-            if (remaining_microseconds > 2500.0) {
-                _mm_pause();
-                continue;
-            }
-
             _mm_pause();
         }
     }
@@ -407,13 +404,13 @@ private:
 
             const double duty_cycle = std::clamp(
                 click_duty_cycle_.load(std::memory_order_relaxed),
-                5.0,
+                0.0,
                 95.0
             );
 
             const double hold_floor_ms = std::clamp(
                 min_hold_floor_ms_.load(std::memory_order_relaxed),
-                0.5,
+                0.0,
                 40.0
             );
 
@@ -431,9 +428,10 @@ private:
 
             const double maximum_hold_us = period_us * 0.95;
 
+            // 0% duty cycle + 0 ms floor means 0 us hold.
             const double hold_us = std::clamp(
                 (std::max)(requested_hold_us, floor_hold_us),
-                1.0,
+                0.0,
                 maximum_hold_us
             );
 
@@ -486,7 +484,7 @@ private:
     std::atomic<double> target_cps_{12.0};
     std::atomic<double> cps_variance_{0.0};
     std::atomic<double> click_duty_cycle_{50.0};
-    std::atomic<double> min_hold_floor_ms_{4.0};
+    std::atomic<double> min_hold_floor_ms_{0.0};
 
     std::atomic<int> target_mouse_button_{
         static_cast<int>(MouseButton::Left)
@@ -503,4 +501,4 @@ private:
     std::thread worker_;
 };
 
-} // namespace autoclicker[cite: 5]
+} // namespace autoclicker
