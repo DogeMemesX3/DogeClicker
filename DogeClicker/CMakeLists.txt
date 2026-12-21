@@ -57,13 +57,19 @@ if(NOT EXISTS "${APP_MANIFEST}")
     message(FATAL_ERROR "Application manifest not found: ${APP_MANIFEST}")
 endif()
 
+# NOTE: Do NOT list ${APP_MANIFEST} in add_executable() sources. The Visual
+# Studio generator would then register it as a "Manifest" item and add a
+# post-build mt.exe step whose generated -outputresource: argument is broken
+# on newer Windows SDKs / VS 18 (mt.exe: "general error c101008d").
+# Instead, embed the manifest directly through the linker with
+# /MANIFEST:EMBED + /MANIFESTINPUT (see target_link_options below).
+
 add_executable(PortableAutoClicker WIN32
     src/main.cpp
     src/config.hpp
     src/click_engine.hpp
     src/input_hooks.hpp
     ${IMGUI_SOURCES}
-    "${APP_MANIFEST}"
 )
 
 target_include_directories(PortableAutoClicker PRIVATE
@@ -109,29 +115,20 @@ set_target_properties(PortableAutoClicker PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/out"
 )
 
-# The manifest is embedded explicitly after linking. Disable MSVC's automatic
-# manifest generation to avoid duplicate-manifest linker/resource conflicts.
+# Embed the application manifest via the MSVC linker instead of post-build
+# mt.exe. This avoids the msbuild "Embedding the application manifest" step
+# and the broken -outputresource: quoting on VS 18 / Windows SDK 10.0.26100.
+#
+# /MANIFEST:EMBED     -> link.exe writes the merged manifest into the .exe
+# /MANIFESTINPUT:file -> merge our src/app.manifest into the default manifest
+#
+# If you ever see a manifest merge conflict (e.g. duplicate trustInfo), add
+# "/MANIFESTUAC:NO" to the list below to suppress the linker's own UAC block.
 target_link_options(PortableAutoClicker PRIVATE
-    /MANIFEST:NO
-)
-
-find_program(MT_EXECUTABLE mt.exe)
-
-if(NOT MT_EXECUTABLE)
-    message(FATAL_ERROR "mt.exe was not found. Build from a Visual Studio Developer environment.")
-endif()
-
-add_custom_command(
-    TARGET PortableAutoClicker
-    POST_BUILD
-    COMMAND
-        "${MT_EXECUTABLE}"
-        -nologo
-        -manifest "${APP_MANIFEST}"
-        "-outputresource:$<TARGET_FILE:PortableAutoClicker>\;#1"
-    COMMENT "Embedding the application manifest"
-    VERBATIM
+    "/MANIFEST:EMBED"
+    "/MANIFESTINPUT:${APP_MANIFEST}"
 )
 
 message(STATUS "PortableAutoClicker configured for Windows 10/11 x64.")
 message(STATUS "MSVC runtime: statically linked (/MT).")
+message(STATUS "Application manifest embedded via linker: ${APP_MANIFEST}")
