@@ -66,8 +66,8 @@ using autoclicker::TriggerType;
 constexpr wchar_t WINDOW_CLASS_NAME[] = L"PortableAutoClickerWindow";
 constexpr wchar_t WINDOW_TITLE[] = L"Portable AutoClicker";
 
-constexpr float BASE_WINDOW_WIDTH = 520.0f;
-constexpr float BASE_WINDOW_HEIGHT = 655.0f;
+constexpr float BASE_WINDOW_WIDTH = 524.0f;
+constexpr float BASE_WINDOW_HEIGHT = 680.0f;
 
 constexpr float BASE_FONT_SIZE = 15.5f;
 constexpr float HEADER_HEIGHT = 38.0f;
@@ -940,7 +940,7 @@ void ProcessPendingCapture(AppState& app) {
 }
 
 // -----------------------------------------------------------------------------
-// Card layout helper (modern dark card instead of Win32 GroupBox)
+// Card layout helper (modern dark card)
 // -----------------------------------------------------------------------------
 
 struct CardLayout {
@@ -1025,14 +1025,14 @@ void DrawMouseSelector(
     const float top_h = body_h * 0.44f;
     const float mid_x = mouse_center.x;
 
-    // Hit test regions (manual click detection to avoid extra invisible items)
     bool hover_left = false;
     bool hover_mid = false;
     bool hover_right = false;
 
     const bool mouse_clicked =
         ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-        !ImGui::IsAnyItemHovered();
+        !ImGui::IsAnyItemHovered() &&
+        ImGui::IsWindowHovered();
 
     if (io.MousePos.x >= min.x && io.MousePos.x <= max.x &&
         io.MousePos.y >= min.y && io.MousePos.y <= min.y + top_h) {
@@ -1365,8 +1365,8 @@ void DrawWindowHeader(AppState& app) {
         PostMessageW(app.hwnd, WM_CLOSE, 0, 0);
     }
 
-    ImGui::PopStyleColor(2);
-    ImGui::PopStyleColor(3);
+    // Exactly 5 pushed colors, 5 popped
+    ImGui::PopStyleColor(5);
     ImGui::PopStyleVar();
 }
 
@@ -1462,7 +1462,7 @@ void DrawMainWindow(AppState& app) {
         );
 
         ImGui::PushStyleColor(ImGuiCol_Button, COLOR_GREEN_DARK);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, COLOR_GREEN_DARK);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MakeColor(45, 145, 30));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, MakeColor(25, 90, 18));
 
         if (ImGui::Button(
@@ -1552,14 +1552,14 @@ void DrawMainWindow(AppState& app) {
         CardLayout card("TARGET MOUSE BUTTON", card_width, 176.0f * dpi, dpi);
 
         const float center_x = card.min.x + card_width * 0.5f;
-        const float mouse_cy = card.content.y + 78.0f * dpi;
+        const float mouse_cy = card.content.y + 80.0f * dpi;
         const ImVec2 mouse_center(center_x, mouse_cy);
 
         // Top: Middle mouse radio
         {
             const char* mid_label = "Middle Mouse Button (Scroll Wheel)";
             const float text_w = ImGui::CalcTextSize(mid_label).x;
-            const float radio_w = ImGui::CalcTextSize("o ").x;
+            const float radio_w = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x;
 
             ImGui::SetCursorScreenPos(
                 ImVec2(
@@ -1655,7 +1655,7 @@ void DrawMainWindow(AppState& app) {
     // CARD 3: CLICK RATE
     // =========================================================================
     {
-        CardLayout card("CLICK RATE", card_width, 124.0f * dpi, dpi);
+        CardLayout card("CLICK RATE", card_width, 136.0f * dpi, dpi);
 
         const float input_x = card.content.x + 104.0f * dpi;
         const float input_w = 92.0f * dpi;
@@ -1835,7 +1835,7 @@ void DrawMainWindow(AppState& app) {
         );
         ImGui::TextColored(COLOR_GREEN, "%s", summary);
 
-        // Thin hold/release bar
+        // Thin hold/release bar inside card
         const float bar_y = row3_y + 20.0f * dpi;
         const float bar_x = card.content.x;
         const float bar_w = card.inner_width;
@@ -1868,7 +1868,7 @@ void DrawMainWindow(AppState& app) {
     // CARD 4: PROFILES & OPTIONS
     // =========================================================================
     {
-        CardLayout card("PROFILES & OPTIONS", card_width, 106.0f * dpi, dpi);
+        CardLayout card("PROFILES & OPTIONS", card_width, 118.0f * dpi, dpi);
 
         const float combo_x = card.content.x + 76.0f * dpi;
         const float combo_w = 186.0f * dpi;
@@ -2021,7 +2021,7 @@ void DrawMainWindow(AppState& app) {
             }
         }
 
-        // Row 3: Notice / status line
+        // Row 3: Notice / status line comfortably inside card
         ImGui::SetCursorScreenPos(
             ImVec2(card.content.x, card.content.y + 68.0f * dpi)
         );
@@ -2054,6 +2054,7 @@ void DrawMainWindow(AppState& app) {
             )
         );
 
+        // 3 colors pushed for SAVE
         ImGui::PushStyleColor(ImGuiCol_Button, COLOR_GREEN_DARK);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MakeColor(45, 145, 30));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, MakeColor(25, 95, 18));
@@ -2064,6 +2065,7 @@ void DrawMainWindow(AppState& app) {
 
         ImGui::SameLine(0.0f, 8.0f * dpi);
 
+        // 3 more colors pushed for EXIT (total 6)
         ImGui::PushStyleColor(ImGuiCol_Button, MakeColor(34, 38, 44));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MakeColor(50, 58, 66));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, MakeColor(65, 75, 85));
@@ -2072,7 +2074,8 @@ void DrawMainWindow(AppState& app) {
             PostMessageW(app.hwnd, WM_CLOSE, 0, 0);
         }
 
-        ImGui::PopStyleColor(4);
+        // Pop all 6 colors
+        ImGui::PopStyleColor(6);
 
         // Status text bottom left
         ImGui::SetCursorPos(
