@@ -2589,3 +2589,31 @@ int WINAPI wWinMain(
 
         return 1;
     }
+
+    if (show_command == SW_HIDE) {
+        show_command = SW_SHOWNORMAL;
+    }
+
+    ShowWindow(app.hwnd, show_command);
+    UpdateWindow(app.hwnd);
+    SetForegroundWindow(app.hwnd);
+    SetFocus(app.hwnd);
+
+    RunMessageLoop(app);
+
+    app.Shutdown();
+
+    if (IsWindow(app.hwnd)) {
+        DestroyWindow(app.hwnd);
+    }
+
+    ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
+
+    g_graphics.ReleaseAll();
+
+    UnregisterClassW(WINDOW_CLASS_NAME, instance);
+
+    return 0;
+}
