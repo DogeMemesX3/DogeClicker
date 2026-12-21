@@ -77,7 +77,9 @@ constexpr ImVec4 MakeColor(
     return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a);
 }
 
-constexpr ImVec4 COLOR_BACKGROUND = MakeColor(11, 12, 14);
+// NOTE: previously named COLOR_BACKGROUND, which collides with the
+// Windows macro COLOR_BACKGROUND (== 1) from winuser.h. Renamed.
+constexpr ImVec4 COLOR_WINDOW_BG = MakeColor(11, 12, 14);
 constexpr ImVec4 COLOR_CARD = MakeColor(20, 22, 25);
 constexpr ImVec4 COLOR_CARD_HOVER = MakeColor(27, 30, 34);
 constexpr ImVec4 COLOR_BORDER = MakeColor(36, 40, 46);
@@ -817,7 +819,7 @@ void ApplyStyle(float dpi_scale) {
     style.Colors[ImGuiCol_Text] = COLOR_TEXT;
     style.Colors[ImGuiCol_TextDisabled] = COLOR_TEXT_MUTED;
 
-    style.Colors[ImGuiCol_WindowBg] = COLOR_BACKGROUND;
+    style.Colors[ImGuiCol_WindowBg] = COLOR_WINDOW_BG;
     style.Colors[ImGuiCol_ChildBg] = COLOR_CARD;
     style.Colors[ImGuiCol_PopupBg] = MakeColor(17, 19, 22);
 
@@ -2391,4 +2393,3 @@ int WINAPI wWinMain(
 
     return 0;
 }
-```[cite: 3, 4]
