@@ -1911,6 +1911,13 @@ void DrawMainWindow(AppState& app) {
 // Window procedure
 // -----------------------------------------------------------------------------
 
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
+    HWND hWnd,
+    UINT msg,
+    WPARAM wParam,
+    LPARAM lParam
+);
+
 LRESULT CALLBACK MainWindowProc(
     HWND hwnd,
     UINT message,
@@ -2415,3 +2422,6 @@ int WINAPI wWinMain(
 
     return 0;
 }
+```[cite: 6]
+
+Paste this into `DogeClicker/src/main.cpp` on GitHub, commit it, and check **Actions** to see if the build gets past `main.cpp`[cite: 6, 7].
