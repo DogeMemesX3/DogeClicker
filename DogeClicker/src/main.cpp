@@ -68,7 +68,7 @@ constexpr double MAX_VARIANCE_CPS = 10.0;
 // Color helpers
 // -----------------------------------------------------------------------------
 
-constexpr ImVec4 Color(
+constexpr ImVec4 MakeColor(
     float r,
     float g,
     float b,
@@ -77,15 +77,15 @@ constexpr ImVec4 Color(
     return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a);
 }
 
-constexpr ImVec4 COLOR_BACKGROUND = Color(11, 12, 14);
-constexpr ImVec4 COLOR_CARD = Color(20, 22, 25);
-constexpr ImVec4 COLOR_CARD_HOVER = Color(27, 30, 34);
-constexpr ImVec4 COLOR_BORDER = Color(36, 40, 46);
-constexpr ImVec4 COLOR_TEXT = Color(224, 228, 232);
-constexpr ImVec4 COLOR_TEXT_MUTED = Color(135, 143, 151);
-constexpr ImVec4 COLOR_GREEN = Color(68, 214, 44);
-constexpr ImVec4 COLOR_GREEN_DARK = Color(35, 125, 24);
-constexpr ImVec4 COLOR_RED = Color(225, 75, 75);
+constexpr ImVec4 COLOR_BACKGROUND = MakeColor(11, 12, 14);
+constexpr ImVec4 COLOR_CARD = MakeColor(20, 22, 25);
+constexpr ImVec4 COLOR_CARD_HOVER = MakeColor(27, 30, 34);
+constexpr ImVec4 COLOR_BORDER = MakeColor(36, 40, 46);
+constexpr ImVec4 COLOR_TEXT = MakeColor(224, 228, 232);
+constexpr ImVec4 COLOR_TEXT_MUTED = MakeColor(135, 143, 151);
+constexpr ImVec4 COLOR_GREEN = MakeColor(68, 214, 44);
+constexpr ImVec4 COLOR_GREEN_DARK = MakeColor(35, 125, 24);
+constexpr ImVec4 COLOR_RED = MakeColor(225, 75, 75);
 
 // -----------------------------------------------------------------------------
 // Direct3D 11 state
@@ -351,8 +351,6 @@ struct AppState {
             config = autoclicker::MakeDefaultConfig();
         }
 
-        // The UI exposes absolute CPS variance from 0 to 10 CPS.
-        // Normalize existing values before they are displayed.
         for (ClickProfile& profile : config.profiles) {
             profile.target_cps = std::clamp(
                 std::isfinite(profile.target_cps)
@@ -429,9 +427,6 @@ struct AppState {
     ) noexcept {
         ClickProfile settings = profile;
 
-        // The existing ClickEngine interprets cps_variance as a percentage
-        // of target CPS. Convert the UI's absolute CPS variance into that
-        // representation. The engine itself safely caps this at 100%.
         const double target = std::clamp(
             std::isfinite(profile.target_cps)
                 ? profile.target_cps
@@ -536,13 +531,8 @@ struct AppState {
 
         shutdown_done = true;
 
-        // Stop accepting physical trigger events before stopping the engine.
         hooks.Stop();
-
-        // Shutdown releases any injected mouse button that is still down.
         engine.Shutdown();
-
-        // Persist the final profile state after the workers have stopped.
         SaveConfig();
     }
 
@@ -829,68 +819,68 @@ void ApplyStyle(float dpi_scale) {
 
     style.Colors[ImGuiCol_WindowBg] = COLOR_BACKGROUND;
     style.Colors[ImGuiCol_ChildBg] = COLOR_CARD;
-    style.Colors[ImGuiCol_PopupBg] = Color(17, 19, 22);
+    style.Colors[ImGuiCol_PopupBg] = MakeColor(17, 19, 22);
 
     style.Colors[ImGuiCol_Border] = COLOR_BORDER;
-    style.Colors[ImGuiCol_BorderShadow] = Color(0, 0, 0, 0);
+    style.Colors[ImGuiCol_BorderShadow] = MakeColor(0, 0, 0, 0);
 
-    style.Colors[ImGuiCol_FrameBg] = Color(26, 29, 33);
-    style.Colors[ImGuiCol_FrameBgHovered] = Color(36, 42, 47);
-    style.Colors[ImGuiCol_FrameBgActive] = Color(43, 49, 54);
+    style.Colors[ImGuiCol_FrameBg] = MakeColor(26, 29, 33);
+    style.Colors[ImGuiCol_FrameBgHovered] = MakeColor(36, 42, 47);
+    style.Colors[ImGuiCol_FrameBgActive] = MakeColor(43, 49, 54);
 
-    style.Colors[ImGuiCol_TitleBg] = Color(15, 17, 19);
-    style.Colors[ImGuiCol_TitleBgActive] = Color(15, 17, 19);
-    style.Colors[ImGuiCol_TitleBgCollapsed] = Color(15, 17, 19);
+    style.Colors[ImGuiCol_TitleBg] = MakeColor(15, 17, 19);
+    style.Colors[ImGuiCol_TitleBgActive] = MakeColor(15, 17, 19);
+    style.Colors[ImGuiCol_TitleBgCollapsed] = MakeColor(15, 17, 19);
 
     style.Colors[ImGuiCol_MenuBarBg] = COLOR_CARD;
 
-    style.Colors[ImGuiCol_ScrollbarBg] = Color(13, 15, 17);
-    style.Colors[ImGuiCol_ScrollbarGrab] = Color(55, 61, 67);
-    style.Colors[ImGuiCol_ScrollbarGrabHovered] = Color(76, 84, 92);
+    style.Colors[ImGuiCol_ScrollbarBg] = MakeColor(13, 15, 17);
+    style.Colors[ImGuiCol_ScrollbarGrab] = MakeColor(55, 61, 67);
+    style.Colors[ImGuiCol_ScrollbarGrabHovered] = MakeColor(76, 84, 92);
     style.Colors[ImGuiCol_ScrollbarGrabActive] = COLOR_GREEN_DARK;
 
     style.Colors[ImGuiCol_CheckMark] = COLOR_GREEN;
     style.Colors[ImGuiCol_SliderGrab] = COLOR_GREEN;
-    style.Colors[ImGuiCol_SliderGrabActive] = Color(92, 235, 65);
+    style.Colors[ImGuiCol_SliderGrabActive] = MakeColor(92, 235, 65);
 
-    style.Colors[ImGuiCol_Button] = Color(28, 32, 36);
-    style.Colors[ImGuiCol_ButtonHovered] = Color(42, 48, 53);
-    style.Colors[ImGuiCol_ButtonActive] = Color(48, 58, 50);
+    style.Colors[ImGuiCol_Button] = MakeColor(28, 32, 36);
+    style.Colors[ImGuiCol_ButtonHovered] = MakeColor(42, 48, 53);
+    style.Colors[ImGuiCol_ButtonActive] = MakeColor(48, 58, 50);
 
-    style.Colors[ImGuiCol_Header] = Color(32, 37, 41);
-    style.Colors[ImGuiCol_HeaderHovered] = Color(43, 49, 54);
-    style.Colors[ImGuiCol_HeaderActive] = Color(47, 61, 45);
+    style.Colors[ImGuiCol_Header] = MakeColor(32, 37, 41);
+    style.Colors[ImGuiCol_HeaderHovered] = MakeColor(43, 49, 54);
+    style.Colors[ImGuiCol_HeaderActive] = MakeColor(47, 61, 45);
 
     style.Colors[ImGuiCol_Separator] = COLOR_BORDER;
     style.Colors[ImGuiCol_SeparatorHovered] = COLOR_GREEN_DARK;
     style.Colors[ImGuiCol_SeparatorActive] = COLOR_GREEN;
 
-    style.Colors[ImGuiCol_ResizeGrip] = Color(68, 214, 44, 90);
+    style.Colors[ImGuiCol_ResizeGrip] = MakeColor(68, 214, 44, 90);
     style.Colors[ImGuiCol_ResizeGripHovered] = COLOR_GREEN;
-    style.Colors[ImGuiCol_ResizeGripActive] = Color(100, 240, 75);
+    style.Colors[ImGuiCol_ResizeGripActive] = MakeColor(100, 240, 75);
 
-    style.Colors[ImGuiCol_Tab] = Color(22, 25, 28);
-    style.Colors[ImGuiCol_TabHovered] = Color(39, 47, 39);
-    style.Colors[ImGuiCol_TabSelected] = Color(30, 39, 29);
-    style.Colors[ImGuiCol_TabDimmed] = Color(17, 19, 21);
-    style.Colors[ImGuiCol_TabDimmedSelected] = Color(26, 31, 26);
+    style.Colors[ImGuiCol_Tab] = MakeColor(22, 25, 28);
+    style.Colors[ImGuiCol_TabHovered] = MakeColor(39, 47, 39);
+    style.Colors[ImGuiCol_TabSelected] = MakeColor(30, 39, 29);
+    style.Colors[ImGuiCol_TabDimmed] = MakeColor(17, 19, 21);
+    style.Colors[ImGuiCol_TabDimmedSelected] = MakeColor(26, 31, 26);
 
-    style.Colors[ImGuiCol_PlotLines] = Color(120, 130, 140);
+    style.Colors[ImGuiCol_PlotLines] = MakeColor(120, 130, 140);
     style.Colors[ImGuiCol_PlotLinesHovered] = COLOR_GREEN;
     style.Colors[ImGuiCol_PlotHistogram] = COLOR_GREEN;
-    style.Colors[ImGuiCol_PlotHistogramHovered] = Color(120, 240, 90);
+    style.Colors[ImGuiCol_PlotHistogramHovered] = MakeColor(120, 240, 90);
 
-    style.Colors[ImGuiCol_TableHeaderBg] = Color(24, 28, 31);
+    style.Colors[ImGuiCol_TableHeaderBg] = MakeColor(24, 28, 31);
     style.Colors[ImGuiCol_TableBorderStrong] = COLOR_BORDER;
-    style.Colors[ImGuiCol_TableBorderLight] = Color(32, 36, 41);
-    style.Colors[ImGuiCol_TableRowBg] = Color(0, 0, 0, 0);
-    style.Colors[ImGuiCol_TableRowBgAlt] = Color(255, 255, 255, 3);
+    style.Colors[ImGuiCol_TableBorderLight] = MakeColor(32, 36, 41);
+    style.Colors[ImGuiCol_TableRowBg] = MakeColor(0, 0, 0, 0);
+    style.Colors[ImGuiCol_TableRowBgAlt] = MakeColor(255, 255, 255, 3);
 
-    style.Colors[ImGuiCol_TextSelectedBg] = Color(68, 214, 44, 65);
+    style.Colors[ImGuiCol_TextSelectedBg] = MakeColor(68, 214, 44, 65);
     style.Colors[ImGuiCol_NavHighlight] = COLOR_GREEN;
-    style.Colors[ImGuiCol_NavWindowingHighlight] = Color(255, 255, 255, 150);
-    style.Colors[ImGuiCol_NavWindowingDimBg] = Color(0, 0, 0, 120);
-    style.Colors[ImGuiCol_ModalWindowDimBg] = Color(0, 0, 0, 150);
+    style.Colors[ImGuiCol_NavWindowingHighlight] = MakeColor(255, 255, 255, 150);
+    style.Colors[ImGuiCol_NavWindowingDimBg] = MakeColor(0, 0, 0, 120);
+    style.Colors[ImGuiCol_ModalWindowDimBg] = MakeColor(0, 0, 0, 150);
 
     style.ScaleAllSizes(std::max(0.75f, dpi_scale));
 }
@@ -904,8 +894,6 @@ void BuildFontAtlas(float dpi_scale) {
 
     ImFont* selected_font = nullptr;
 
-    // Load the native Windows Segoe UI font when the standard font file
-    // is available. The path is deliberately local and no download occurs.
     constexpr wchar_t SEGOE_UI_WIDE[] =
         L"C:\\Windows\\Fonts\\segoeui.ttf";
 
@@ -931,7 +919,6 @@ void BuildFontAtlas(float dpi_scale) {
         );
     }
 
-    // Dear ImGui's built-in font is the safe fallback.
     if (selected_font == nullptr) {
         selected_font = io.Fonts->AddFontDefault();
     }
@@ -1056,8 +1043,8 @@ void DrawStatusBadge(bool active, float dpi_scale) {
     );
 
     const ImVec4 background = active
-        ? Color(23, 49, 20)
-        : Color(38, 41, 45);
+        ? MakeColor(23, 49, 20)
+        : MakeColor(38, 41, 45);
 
     const ImU32 background_color =
         ImGui::ColorConvertFloat4ToU32(background);
@@ -1079,8 +1066,6 @@ void DrawStatusBadge(bool active, float dpi_scale) {
     );
 
     if (active) {
-        // Two simple flat circles create a restrained status glow.
-        // No blur shader or continuous animation is used.
         draw_list->AddCircleFilled(
             indicator,
             6.0f * dpi_scale,
@@ -1291,8 +1276,6 @@ void DrawWindowHeader(AppState& app) {
 
     ImGui::TextUnformatted("PORTABLE CLICKER");
 
-    // The middle header region acts as the drag surface. Buttons occupy
-    // separate regions so dragging cannot accidentally close the window.
     const float drag_left = 145.0f * dpi;
     const float button_region = 83.0f * dpi;
 
@@ -1370,17 +1353,17 @@ void DrawWindowHeader(AppState& app) {
 
     ImGui::PushStyleColor(
         ImGuiCol_Button,
-        Color(25, 28, 31)
+        MakeColor(25, 28, 31)
     );
 
     ImGui::PushStyleColor(
         ImGuiCol_ButtonHovered,
-        Color(48, 54, 59)
+        MakeColor(48, 54, 59)
     );
 
     ImGui::PushStyleColor(
         ImGuiCol_ButtonActive,
-        Color(60, 68, 73)
+        MakeColor(60, 68, 73)
     );
 
     if (ImGui::Button("—", ImVec2(29.0f * dpi, 25.0f * dpi))) {
@@ -1391,12 +1374,12 @@ void DrawWindowHeader(AppState& app) {
 
     ImGui::PushStyleColor(
         ImGuiCol_ButtonHovered,
-        Color(105, 35, 35)
+        MakeColor(105, 35, 35)
     );
 
     ImGui::PushStyleColor(
         ImGuiCol_ButtonActive,
-        Color(150, 42, 42)
+        MakeColor(150, 42, 42)
     );
 
     if (ImGui::Button("X", ImVec2(29.0f * dpi, 25.0f * dpi))) {
@@ -2225,8 +2208,6 @@ void RunMessageLoop(AppState& app) {
     bool quit = false;
 
     while (!quit) {
-        // Drain all pending main-window messages before deciding whether
-        // another rendered frame is necessary.
         while (PeekMessageW(
             &message,
             nullptr,
@@ -2251,15 +2232,12 @@ void RunMessageLoop(AppState& app) {
             break;
         }
 
-        // A minimized or hidden window does not need a render frame.
         if (IsIconic(app.hwnd) ||
             !IsWindowVisible(app.hwnd)) {
             WaitMessage();
             continue;
         }
 
-        // DXGI's present test detects an occluded swap chain without
-        // continuously rendering frames behind another window.
         if (IsWindowOccluded()) {
             WaitMessage();
             continue;
@@ -2271,17 +2249,11 @@ void RunMessageLoop(AppState& app) {
         const bool hovered =
             IsCursorOverWindow(app.hwnd);
 
-        // When the window is neither foreground nor under the pointer,
-        // the UI thread sleeps until Windows delivers another message.
-        //
-        // The independent click worker remains responsible for click
-        // scheduling while the UI is waiting.
         if (!foreground && !hovered) {
             WaitMessage();
             continue;
         }
 
-        // Active UI rendering is capped by VSync in Present(1, 0).
         if (!RenderOneFrame(app)) {
             MessageBoxW(
                 app.hwnd,
@@ -2309,8 +2281,6 @@ int WINAPI wWinMain(
 ) {
     using namespace autoclicker_app;
 
-    // The manifest already requests PerMonitorV2. This call is retained
-    // as an additional declaration for compatible Windows 10/11 systems.
     SetProcessDpiAwarenessContext(
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
     );
@@ -2405,7 +2375,6 @@ int WINAPI wWinMain(
 
     RunMessageLoop(app);
 
-    // Also clean up if the message loop exits without WM_DESTROY.
     app.Shutdown();
 
     if (IsWindow(app.hwnd)) {
@@ -2422,6 +2391,3 @@ int WINAPI wWinMain(
 
     return 0;
 }
-```[cite: 6]
-
-Paste this into `DogeClicker/src/main.cpp` on GitHub, commit it, and check **Actions** to see if the build gets past `main.cpp`[cite: 6, 7].
