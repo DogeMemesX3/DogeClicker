@@ -2,13 +2,20 @@ cmake_minimum_required(VERSION 3.24)
 
 cmake_policy(SET CMP0091 NEW)
 
-# Must be set BEFORE project() so CMake's compiler-identification test
-# (CompilerIdCXX.exe) also uses the static runtime. Otherwise the test
-# links against the dynamic Debug CRT (/MDd) and fails at configure time
-# with "ucrtbased.dll was not found" because that DLL is not in System32
-# and not on PATH in CI.
+# Force CMake's compiler-identification check (CompilerIdCXX.exe) to build in
+# Release instead of Debug on multi-config VS generators. Otherwise the nested
+# try_compile project uses /MDd and requires VCRUNTIME140D.dll / ucrtbased.dll,
+# which are not on PATH/System32 on GitHub Actions Windows runners.
+set(CMAKE_TRY_COMPILE_CONFIGURATION "Release" CACHE STRING
+    "Configuration used for CMake compiler checks"
+    FORCE
+)
+
+# Must be set BEFORE project() so targets created by project()/subprojects
+# use the static MSVC runtime (/MT).
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded" CACHE STRING
-    "Use the statically linked MSVC runtime" FORCE
+    "Use the statically linked MSVC runtime"
+    FORCE
 )
 
 project(PortableAutoClicker
@@ -61,10 +68,10 @@ if(NOT EXISTS "${APP_MANIFEST}")
     message(FATAL_ERROR "Application manifest not found: ${APP_MANIFEST}")
 endif()
 
-# Do NOT list ${APP_MANIFEST} in add_executable() sources: the Visual Studio
-# generator would register it as a "Manifest" item and add a post-build
-# mt.exe step whose -outputresource: argument is broken on newer SDKs/VS 18
-# (mt.exe: "general error c101008d"). Embed it via the linker instead.
+# Do NOT list ${APP_MANIFEST} in add_executable() sources. The Visual Studio
+# generator would register it as a Manifest item and add a post-build mt.exe
+# step whose -outputresource: argument breaks on newer VS/SDK versions
+# (mt.exe: general error c101008d). Embed via the linker instead.
 add_executable(PortableAutoClicker WIN32
     src/main.cpp
     src/config.hpp
@@ -116,12 +123,12 @@ set_target_properties(PortableAutoClicker PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/out"
 )
 
-# Embed src/app.manifest directly via the MSVC linker.
-# /MANIFEST:EMBED     -> link.exe embeds the merged manifest in the .exe
-# /MANIFESTINPUT:file -> merge our manifest into the default one
+# Embed src/app.manifest directly through link.exe.
+# /MANIFEST:EMBED     -> merge and embed manifest in the .exe
+# /MANIFESTINPUT:file -> merge our custom manifest
 #
-# If a manifest merge conflict ever appears (usually duplicate <trustInfo>),
-# add "/MANIFESTUAC:NO" to suppress the linker's own UAC block.
+# If a manifest merge conflict ever appears (e.g. duplicate <trustInfo>),
+# add "/MANIFESTUAC:NO" to suppress the linker's UAC block.
 target_link_options(PortableAutoClicker PRIVATE
     "/MANIFEST:EMBED"
     "/MANIFESTINPUT:${APP_MANIFEST}"
@@ -129,4 +136,5 @@ target_link_options(PortableAutoClicker PRIVATE
 
 message(STATUS "PortableAutoClicker configured for Windows 10/11 x64.")
 message(STATUS "MSVC runtime: statically linked (/MT).")
+message(STATUS "CMake try_compile configuration: ${CMAKE_TRY_COMPILE_CONFIGURATION}")
 message(STATUS "Application manifest embedded via linker: ${APP_MANIFEST}")
