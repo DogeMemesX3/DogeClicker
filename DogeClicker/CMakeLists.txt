@@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 3.24)
 
 cmake_policy(SET CMP0091 NEW)
 
-# Force compiler checks (if any) to Release.
+# Use Release for CMake's compiler-identification try_compile checks on
+# multi-config Visual Studio generators, so it links against the release CRT
+# instead of the debug CRT.
 set(CMAKE_TRY_COMPILE_CONFIGURATION "Release" CACHE STRING
     "Configuration used for CMake compiler checks"
     FORCE
@@ -16,30 +18,14 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded" CACHE STRING
 )
 
 # -----------------------------------------------------------------------------
-# Skip CMake's CompilerIdCXX.exe / testCXXCompiler checks entirely.
+# Add VS CRT and Windows SDK ucrt directories to PATH before project().
 #
-# On the Visual Studio generator, CMake builds CompilerIdCXX.exe as Debug
-# (/MDd), which requires VCRUNTIME140D.dll and ucrtbased.dll. Those are not in
-# System32 and are missing when CMake is launched outside a Developer shell
-# (VS Code CMake Tools, plain cmd, some CI steps), causing a Windows popup:
-#   "CompilerIdCXX.exe - System Error: ucrtbased.dll / VCRUNTIME140D.dll
-#    was not found"
-#
-# We already know we are on Windows + MSVC, so skipping the probe is safe and
-# works with the Visual Studio generator.
-# -----------------------------------------------------------------------------
-set(CMAKE_CXX_COMPILER_ID_RUN TRUE CACHE BOOL "" FORCE)
-set(CMAKE_CXX_COMPILER_ID "MSVC" CACHE STRING "" FORCE)
-set(CMAKE_CXX_COMPILER_WORKS TRUE CACHE BOOL "" FORCE)
-set(CMAKE_CXX_COMPILER_FORCED TRUE CACHE BOOL "" FORCE)
-
-# -----------------------------------------------------------------------------
-# Fallback: prepend VS Debug CRT and Windows SDK ucrt folders (both x86 and
-# x64) to PATH before project().
+# This helps when CMake is launched outside a fully initialized Developer
+# Command Prompt (e.g. VS Code CMake Tools), where CompilerIdCXX.exe might
+# otherwise fail to find VCRUNTIME140D.dll / ucrtbased.dll.
 #
 # Note: Do NOT write $ENV{ProgramFiles(x86)} in CMake — parentheses in the
-# variable name are a syntax error in CMake ("Invalid character '('").
-# Read it via cmd.exe instead.
+# variable name are a CMake syntax error. Read it through cmd.exe instead.
 # -----------------------------------------------------------------------------
 if(WIN32)
     execute_process(
@@ -63,7 +49,6 @@ if(WIN32)
             COMMAND "${_vswhere}"
                 -latest
                 -products *
-                -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
                 -property installationPath
             OUTPUT_VARIABLE _vs_install
             OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -81,19 +66,16 @@ if(WIN32)
         file(GLOB _debug_crt_x64
             "${_vs_install_cmake}/VC/Redist/MSVC/*/debug_nonredist/x64/Microsoft.VC*.DebugCRT"
         )
-        file(GLOB _debug_crt_x86
-            "${_vs_install_cmake}/VC/Redist/MSVC/*/debug_nonredist/x86/Microsoft.VC*.DebugCRT"
+        file(GLOB _release_crt_x64
+            "${_vs_install_cmake}/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT"
         )
-        list(APPEND _extra_path_dirs ${_debug_crt_x64} ${_debug_crt_x86})
+        list(APPEND _extra_path_dirs ${_debug_crt_x64} ${_release_crt_x64})
     endif()
 
     file(GLOB _ucrt_x64
         "${_pf86_cmake}/Windows Kits/10/bin/*/x64/ucrt"
     )
-    file(GLOB _ucrt_x86
-        "${_pf86_cmake}/Windows Kits/10/bin/*/x86/ucrt"
-    )
-    list(APPEND _extra_path_dirs ${_ucrt_x64} ${_ucrt_x86})
+    list(APPEND _extra_path_dirs ${_ucrt_x64})
 
     if(_extra_path_dirs)
         set(_native_paths "")
@@ -159,8 +141,8 @@ endif()
 
 # Do NOT list ${APP_MANIFEST} in add_executable() sources. The Visual Studio
 # generator would register it as a Manifest item and add a post-build mt.exe
-# step whose -outputresource: argument breaks on newer VS/SDK versions
-# (mt.exe: general error c101008d). Embed it via the linker instead.
+# step whose -outputresource: argument is broken on newer VS/SDK versions
+# (mt.exe: general error c101008d). Embed via the linker instead.
 add_executable(PortableAutoClicker WIN32
     src/main.cpp
     src/config.hpp
