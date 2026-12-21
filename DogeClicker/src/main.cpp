@@ -378,13 +378,8 @@ struct AppState {
                 200.0
             );
 
-            profile.cps_variance = std::clamp(
-                std::isfinite(profile.cps_variance)
-                    ? profile.cps_variance
-                    : 0.0,
-                MIN_VARIANCE_CPS,
-                MAX_VARIANCE_CPS
-            );
+            // Randomization variance control was removed; keep CPS exact.
+            profile.cps_variance = 0.0;
 
             profile.click_duty_cycle = std::clamp(
                 std::isfinite(profile.click_duty_cycle)
@@ -394,13 +389,10 @@ struct AppState {
                 95.0
             );
 
-            profile.min_hold_floor_ms = std::clamp(
-                std::isfinite(profile.min_hold_floor_ms)
-                    ? profile.min_hold_floor_ms
-                    : 4.0,
-                0.5,
-                40.0
-            );
+            // Keep the hold floor at its minimum so the Click Duty Cycle
+            // setting is respected across the full 1-200 CPS range without
+            // a hidden floor clamping high-CPS hold times.
+            profile.min_hold_floor_ms = 0.5;
         }
 
         selected_profile_index = 0;
@@ -445,7 +437,7 @@ struct AppState {
     ) noexcept {
         ClickProfile settings = profile;
 
-        const double target = std::clamp(
+        settings.target_cps = std::clamp(
             std::isfinite(profile.target_cps)
                 ? profile.target_cps
                 : 12.0,
@@ -453,19 +445,19 @@ struct AppState {
             200.0
         );
 
-        const double absolute_variance = std::clamp(
-            std::isfinite(profile.cps_variance)
-                ? profile.cps_variance
-                : 0.0,
-            MIN_VARIANCE_CPS,
-            MAX_VARIANCE_CPS
+        // Always zero: exact target CPS, no random jitter.
+        settings.cps_variance = 0.0;
+
+        settings.click_duty_cycle = std::clamp(
+            std::isfinite(profile.click_duty_cycle)
+                ? profile.click_duty_cycle
+                : 50.0,
+            5.0,
+            95.0
         );
 
-        settings.cps_variance = std::clamp(
-            (absolute_variance / target) * 100.0,
-            0.0,
-            100.0
-        );
+        // Minimal floor so duty cycle controls hold/release precisely.
+        settings.min_hold_floor_ms = 0.5;
 
         return settings;
     }
@@ -1384,7 +1376,8 @@ void DrawWindowHeader(AppState& app) {
         MakeColor(60, 68, 73)
     );
 
-    if (ImGui::Button("—", ImVec2(29.0f * dpi, 25.0f * dpi))) {
+    // Use ASCII '-' instead of em dash '—' (not present in default font atlas).
+    if (ImGui::Button("-", ImVec2(29.0f * dpi, 25.0f * dpi))) {
         ShowWindow(app.hwnd, SW_MINIMIZE);
     }
 
@@ -1440,85 +1433,74 @@ void DrawClickerTab(AppState& app) {
         );
     }
 
-    ImGui::SetCursorPosY(
-        ImGui::GetCursorPosY() + 1.0f * dpi
-    );
-
     bool engine_settings_changed = false;
 
-    float target_cps = static_cast<float>(profile.target_cps);
+    // Target CPS text input
+    ImGui::TextUnformatted("Target CPS (1 - 200)");
+
+    double target_cps = profile.target_cps;
 
     ImGui::SetNextItemWidth(-1.0f);
 
-    if (ImGui::SliderFloat(
-            "Target CPS",
+    if (ImGui::InputDouble(
+            "##target_cps",
             &target_cps,
-            1.0f,
-            200.0f,
-            "%.1f CPS"
+            0.0,
+            0.0,
+            "%.2f",
+            ImGuiInputTextFlags_CharsDecimal
         )) {
-        profile.target_cps = target_cps;
+        if (std::isfinite(target_cps)) {
+            profile.target_cps = target_cps;
+            engine_settings_changed = true;
+        }
+    }
+
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        profile.target_cps = std::clamp(
+            std::isfinite(profile.target_cps)
+                ? profile.target_cps
+                : 12.0,
+            1.0,
+            200.0
+        );
         engine_settings_changed = true;
     }
 
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip(
-            "Target click rate. Ctrl+Click the slider to enter a decimal value."
-        );
-    }
+    // Click Duty Cycle text input
+    ImGui::TextUnformatted("Click Duty Cycle % (5 - 95)");
 
-    float variance = static_cast<float>(profile.cps_variance);
+    double duty = profile.click_duty_cycle;
 
     ImGui::SetNextItemWidth(-1.0f);
 
-    if (ImGui::SliderFloat(
-            "Randomization Variance",
-            &variance,
-            0.0f,
-            10.0f,
-            "+/- %.1f CPS"
-        )) {
-        profile.cps_variance = variance;
-        engine_settings_changed = true;
-    }
-
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip(
-            "Requested absolute CPS variance. The existing engine caps "
-            "relative variance at 100%% of the target CPS."
-        );
-    }
-
-    float duty = static_cast<float>(profile.click_duty_cycle);
-
-    ImGui::SetNextItemWidth(-1.0f);
-
-    if (ImGui::SliderFloat(
-            "Click Duty Cycle",
+    if (ImGui::InputDouble(
+            "##click_duty_cycle",
             &duty,
-            5.0f,
-            95.0f,
-            "%.0f%%"
+            0.0,
+            0.0,
+            "%.1f",
+            ImGuiInputTextFlags_CharsDecimal
         )) {
-        profile.click_duty_cycle = duty;
+        if (std::isfinite(duty)) {
+            profile.click_duty_cycle = duty;
+            engine_settings_changed = true;
+        }
+    }
+
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        profile.click_duty_cycle = std::clamp(
+            std::isfinite(profile.click_duty_cycle)
+                ? profile.click_duty_cycle
+                : 50.0,
+            5.0,
+            95.0
+        );
         engine_settings_changed = true;
     }
 
-    float minimum_hold =
-        static_cast<float>(profile.min_hold_floor_ms);
-
-    ImGui::SetNextItemWidth(-1.0f);
-
-    if (ImGui::SliderFloat(
-            "Min Hold Floor",
-            &minimum_hold,
-            0.5f,
-            40.0f,
-            "%.1f ms"
-        )) {
-        profile.min_hold_floor_ms = minimum_hold;
-        engine_settings_changed = true;
-    }
+    // Target Mouse Button
+    ImGui::TextUnformatted("Target Mouse Button");
 
     int mouse_button =
         static_cast<int>(profile.target_mouse_button);
@@ -1532,7 +1514,7 @@ void DrawClickerTab(AppState& app) {
     ImGui::SetNextItemWidth(-1.0f);
 
     if (ImGui::Combo(
-            "Target Mouse Button",
+            "##target_mouse_button",
             &mouse_button,
             mouse_button_names,
             IM_ARRAYSIZE(mouse_button_names)
