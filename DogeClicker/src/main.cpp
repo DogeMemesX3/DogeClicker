@@ -1896,12 +1896,10 @@ void DrawMainWindow(AppState& app) {
 // Window procedure
 // -----------------------------------------------------------------------------
 
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
-    HWND hWnd,
-    UINT msg,
-    WPARAM wParam,
-    LPARAM lParam
-);
+// NOTE: ImGui_ImplWin32_WndProcHandler is already declared at global scope
+// by <imgui_impl_win32.h>. Do NOT re-declare it inside namespace
+// autoclicker_app, or the linker will look for
+// autoclicker_app::ImGui_ImplWin32_WndProcHandler and fail with LNK2019.
 
 LRESULT CALLBACK MainWindowProc(
     HWND hwnd,
