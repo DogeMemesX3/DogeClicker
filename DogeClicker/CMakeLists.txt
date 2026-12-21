@@ -2,21 +2,64 @@ cmake_minimum_required(VERSION 3.24)
 
 cmake_policy(SET CMP0091 NEW)
 
-# Force CMake's compiler-identification check (CompilerIdCXX.exe) to build in
-# Release instead of Debug on multi-config VS generators. Otherwise the nested
-# try_compile project uses /MDd and requires VCRUNTIME140D.dll / ucrtbased.dll,
-# which are not on PATH/System32 on GitHub Actions Windows runners.
+# Force try_compile checks to Release on multi-config VS generators.
 set(CMAKE_TRY_COMPILE_CONFIGURATION "Release" CACHE STRING
     "Configuration used for CMake compiler checks"
     FORCE
 )
 
-# Must be set BEFORE project() so targets created by project()/subprojects
-# use the static MSVC runtime (/MT).
+# Use the static MSVC runtime (/MT) for every configuration.
+# Must be set BEFORE project() so all targets created by project() use it.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded" CACHE STRING
     "Use the statically linked MSVC runtime"
     FORCE
 )
+
+# -----------------------------------------------------------------------------
+# Add Visual Studio Debug CRT and Windows SDK ucrt directories to PATH before
+# project().
+#
+# CMake's VS generator builds CompilerIdCXX.exe in Debug (/MDd), which needs
+# VCRUNTIME140D.dll and ucrtbased.dll. Those are not in System32; they live in
+# VS's debug_nonredist and Windows Kits' bin/.../x64/ucrt folders. If CMake is
+# run outside a Developer Command Prompt (VS Code terminal, plain cmd, or a CI
+# step that did not run vcvarsall), Windows shows a "System Error" popup and
+# configure fails/hangs.
+# -----------------------------------------------------------------------------
+if(WIN32)
+    set(_vswhere "$ENV{ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe")
+    if(EXISTS "${_vswhere}")
+        execute_process(
+            COMMAND "${_vswhere}"
+                -latest
+                -products *
+                -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+                -property installationPath
+            OUTPUT_VARIABLE _vs_install
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+        )
+
+        set(_extra_path_dirs "")
+
+        if(_vs_install)
+            file(GLOB _debug_crt_dirs
+                "${_vs_install}/VC/Redist/MSVC/*/debug_nonredist/x64/Microsoft.VC*.DebugCRT"
+            )
+            list(APPEND _extra_path_dirs ${_debug_crt_dirs})
+        endif()
+
+        file(GLOB _ucrt_dirs
+            "$ENV{ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/ucrt"
+        )
+        list(APPEND _extra_path_dirs ${_ucrt_dirs})
+
+        if(_extra_path_dirs)
+            string(REPLACE "/" "\\" _extra_path_dirs "${_extra_path_dirs}")
+            set(ENV{PATH} "${_extra_path_dirs};$ENV{PATH}")
+        endif()
+    endif()
+endif()
 
 project(PortableAutoClicker
     VERSION 1.0.0
@@ -70,7 +113,7 @@ endif()
 
 # Do NOT list ${APP_MANIFEST} in add_executable() sources. The Visual Studio
 # generator would register it as a Manifest item and add a post-build mt.exe
-# step whose -outputresource: argument breaks on newer VS/SDK versions
+# step whose -outputresource: argument is broken on newer VS/SDK versions
 # (mt.exe: general error c101008d). Embed via the linker instead.
 add_executable(PortableAutoClicker WIN32
     src/main.cpp
