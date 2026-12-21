@@ -37,9 +37,8 @@
 #pragma comment(lib, "dxgi.lib")
 
 // -----------------------------------------------------------------------------
-// Forward declaration of the Win32 backend's WndProc handler.
+// Forward declaration of the Win32 backend's WndProc handler (global scope).
 // -----------------------------------------------------------------------------
-
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
     HWND hWnd,
     UINT msg,
@@ -64,13 +63,13 @@ using autoclicker::TriggerType;
 // -----------------------------------------------------------------------------
 
 constexpr wchar_t WINDOW_CLASS_NAME[] = L"PortableAutoClickerWindow";
-constexpr wchar_t WINDOW_TITLE[] = L"Portable Auto-Clicker";
+constexpr wchar_t WINDOW_TITLE[] = L"Portable AutoClicker";
 
-constexpr float BASE_WINDOW_WIDTH = 460.0f;
-constexpr float BASE_WINDOW_HEIGHT = 390.0f;
+constexpr float BASE_WINDOW_WIDTH = 500.0f;
+constexpr float BASE_WINDOW_HEIGHT = 595.0f;
 
-constexpr float BASE_FONT_SIZE = 17.0f;
-constexpr float HEADER_HEIGHT = 42.0f;
+constexpr float BASE_FONT_SIZE = 16.0f;
+constexpr float HEADER_HEIGHT = 32.0f;
 
 constexpr double MIN_VARIANCE_CPS = 0.0;
 constexpr double MAX_VARIANCE_CPS = 10.0;
@@ -81,7 +80,7 @@ constexpr ULONGLONG BUSY_FRAME_INTERVAL_MS = 100;   // 10 FPS when clicking in b
 constexpr ULONGLONG IDLE_FRAME_INTERVAL_MS = 500;   // 2 FPS when idle visible
 
 // -----------------------------------------------------------------------------
-// Color helpers
+// Color palette (classic light Win32 dialog theme with green title bar)
 // -----------------------------------------------------------------------------
 
 constexpr ImVec4 MakeColor(
@@ -93,17 +92,17 @@ constexpr ImVec4 MakeColor(
     return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a);
 }
 
-// Previously named COLOR_BACKGROUND, which collides with the Windows macro
-// COLOR_BACKGROUND (== 1) from winuser.h.
-constexpr ImVec4 COLOR_WINDOW_BG = MakeColor(11, 12, 14);
-constexpr ImVec4 COLOR_CARD = MakeColor(20, 22, 25);
-constexpr ImVec4 COLOR_CARD_HOVER = MakeColor(27, 30, 34);
-constexpr ImVec4 COLOR_BORDER = MakeColor(36, 40, 46);
-constexpr ImVec4 COLOR_TEXT = MakeColor(224, 228, 232);
-constexpr ImVec4 COLOR_TEXT_MUTED = MakeColor(135, 143, 151);
-constexpr ImVec4 COLOR_GREEN = MakeColor(68, 214, 44);
-constexpr ImVec4 COLOR_GREEN_DARK = MakeColor(35, 125, 24);
-constexpr ImVec4 COLOR_RED = MakeColor(225, 75, 75);
+// Keep legacy name COLOR_WINDOW_BG (never use COLOR_BACKGROUND: Windows macro).
+constexpr ImVec4 COLOR_WINDOW_BG     = MakeColor(240, 240, 240);
+constexpr ImVec4 COLOR_HEADER_BG     = MakeColor(10, 120, 10);
+constexpr ImVec4 COLOR_GROUP_BORDER  = MakeColor(172, 172, 172);
+constexpr ImVec4 COLOR_TEXT          = MakeColor(25, 25, 25);
+constexpr ImVec4 COLOR_TEXT_MUTED    = MakeColor(95, 95, 95);
+constexpr ImVec4 COLOR_GREEN         = MakeColor(10, 140, 10);
+constexpr ImVec4 COLOR_BLUE_BTN      = MakeColor(45, 125, 200);
+constexpr ImVec4 COLOR_BLUE_BTN_HOV  = MakeColor(62, 145, 220);
+constexpr ImVec4 COLOR_BLUE_BTN_ACT  = MakeColor(30, 105, 175);
+constexpr ImVec4 COLOR_RED           = MakeColor(200, 50, 50);
 
 // -----------------------------------------------------------------------------
 // Direct3D 11 state
@@ -141,9 +140,6 @@ struct GraphicsState {
         };
 
         D3D_FEATURE_LEVEL obtained_level{};
-
-        // ImGui's DX11 backend uses RGBA8 textures, so BGRA support is not
-        // needed. SINGLETHREADED trims internal driver synchronization overhead.
         UINT creation_flags = D3D11_CREATE_DEVICE_SINGLETHREADED;
 
         HRESULT result = D3D11CreateDeviceAndSwapChain(
@@ -161,7 +157,6 @@ struct GraphicsState {
             &context
         );
 
-        // Fall back to WARP if a hardware D3D11 device is unavailable.
         if (FAILED(result)) {
             ReleaseAll();
 
@@ -228,9 +223,7 @@ struct GraphicsState {
     }
 
     bool Resize(UINT width, UINT height) noexcept {
-        if (swap_chain == nullptr ||
-            width == 0 ||
-            height == 0) {
+        if (swap_chain == nullptr || width == 0 || height == 0) {
             return true;
         }
 
@@ -380,10 +373,10 @@ struct AppState {
                 200.0
             );
 
-            // Randomization variance control was removed; keep CPS exact.
+            // Exact CPS: variance disabled.
             profile.cps_variance = 0.0;
 
-            // Duty cycle now allows 0% through 95%.
+            // Duty cycle allows 0% through 95%.
             profile.click_duty_cycle = std::clamp(
                 std::isfinite(profile.click_duty_cycle)
                     ? profile.click_duty_cycle
@@ -392,7 +385,7 @@ struct AppState {
                 95.0
             );
 
-            // No hidden hold floor: 0% duty cycle means 0 ms hold.
+            // No hidden hold floor.
             profile.min_hold_floor_ms = 0.0;
         }
 
@@ -421,7 +414,6 @@ struct AppState {
         for (std::size_t i = 0; i < left.size(); ++i) {
             const unsigned char a =
                 static_cast<unsigned char>(left[i]);
-
             const unsigned char b =
                 static_cast<unsigned char>(right[i]);
 
@@ -446,7 +438,6 @@ struct AppState {
             200.0
         );
 
-        // Always zero: exact target CPS, no random jitter.
         settings.cps_variance = 0.0;
 
         settings.click_duty_cycle = std::clamp(
@@ -457,7 +448,6 @@ struct AppState {
             95.0
         );
 
-        // No hidden hold floor so 0% duty cycle is actually 0 ms hold.
         settings.min_hold_floor_ms = 0.0;
 
         return settings;
@@ -559,22 +549,22 @@ struct AppState {
 std::string MouseTriggerName(int code) {
     switch (code) {
         case 1:
-            return "Left Mouse";
+            return "LButton";
 
         case 2:
-            return "Right Mouse";
+            return "RButton";
 
         case 3:
-            return "Middle Mouse";
+            return "MButton";
 
         case 4:
-            return "Mouse 4 (X1)";
+            return "XButton1";
 
         case 5:
-            return "Mouse 5 (X2)";
+            return "XButton2";
 
         default:
-            return "Unknown Mouse Button";
+            return "Mouse";
     }
 }
 
@@ -598,131 +588,67 @@ std::string KeyboardKeyName(int virtual_key) {
 
     switch (virtual_key) {
         case VK_LSHIFT:
-            return "Left Shift";
-
+            return "LShift";
         case VK_RSHIFT:
-            return "Right Shift";
-
+            return "RShift";
         case VK_SHIFT:
             return "Shift";
-
         case VK_LCONTROL:
-            return "Left Ctrl";
-
+            return "LCtrl";
         case VK_RCONTROL:
-            return "Right Ctrl";
-
+            return "RCtrl";
         case VK_CONTROL:
             return "Ctrl";
-
         case VK_LMENU:
-            return "Left Alt";
-
+            return "LAlt";
         case VK_RMENU:
-            return "Right Alt";
-
+            return "RAlt";
         case VK_MENU:
             return "Alt";
-
         case VK_LWIN:
-            return "Left Windows";
-
+            return "LWin";
         case VK_RWIN:
-            return "Right Windows";
-
+            return "RWin";
         case VK_SPACE:
             return "Space";
-
         case VK_RETURN:
             return "Enter";
-
         case VK_ESCAPE:
             return "Escape";
-
         case VK_TAB:
             return "Tab";
-
         case VK_BACK:
             return "Backspace";
-
         case VK_DELETE:
             return "Delete";
-
         case VK_INSERT:
             return "Insert";
-
         case VK_HOME:
             return "Home";
-
         case VK_END:
             return "End";
-
         case VK_PRIOR:
-            return "Page Up";
-
+            return "PageUp";
         case VK_NEXT:
-            return "Page Down";
-
+            return "PageDown";
         case VK_UP:
             return "Up";
-
         case VK_DOWN:
             return "Down";
-
         case VK_LEFT:
             return "Left";
-
         case VK_RIGHT:
             return "Right";
-
         case VK_CAPITAL:
-            return "Caps Lock";
-
+            return "CapsLock";
         case VK_NUMLOCK:
-            return "Num Lock";
-
+            return "NumLock";
         case VK_SCROLL:
-            return "Scroll Lock";
-
+            return "ScrollLock";
         case VK_SNAPSHOT:
-            return "Print Screen";
-
+            return "PrintScreen";
         case VK_PAUSE:
             return "Pause";
-
-        case VK_OEM_1:
-            return "Semicolon";
-
-        case VK_OEM_PLUS:
-            return "Equals";
-
-        case VK_OEM_COMMA:
-            return "Comma";
-
-        case VK_OEM_MINUS:
-            return "Minus";
-
-        case VK_OEM_PERIOD:
-            return "Period";
-
-        case VK_OEM_2:
-            return "Slash";
-
-        case VK_OEM_3:
-            return "Backtick";
-
-        case VK_OEM_4:
-            return "Left Bracket";
-
-        case VK_OEM_5:
-            return "Backslash";
-
-        case VK_OEM_6:
-            return "Right Bracket";
-
-        case VK_OEM_7:
-            return "Quote";
-
         default:
             break;
     }
@@ -763,7 +689,6 @@ std::string KeyboardKeyName(int virtual_key) {
 
         for (int i = 0; i < length; ++i) {
             const wchar_t ch = name[static_cast<std::size_t>(i)];
-
             if (ch >= 0 && ch <= 0x7F) {
                 result.push_back(static_cast<char>(ch));
             }
@@ -794,7 +719,7 @@ std::string TriggerBindingName(const TriggerBinding& binding) {
 }
 
 // -----------------------------------------------------------------------------
-// ImGui style and font setup
+// ImGui style and font setup (classic light Win32 dialog theme)
 // -----------------------------------------------------------------------------
 
 void ApplyStyle(float dpi_scale) {
@@ -802,10 +727,10 @@ void ApplyStyle(float dpi_scale) {
 
     style = ImGuiStyle{};
 
-    style.WindowRounding = 6.0f;
-    style.FrameRounding = 4.0f;
-    style.GrabRounding = 3.0f;
-    style.TabRounding = 4.0f;
+    style.WindowRounding = 0.0f;
+    style.FrameRounding = 2.0f;
+    style.GrabRounding = 2.0f;
+    style.TabRounding = 2.0f;
 
     style.WindowBorderSize = 1.0f;
     style.ChildBorderSize = 1.0f;
@@ -813,12 +738,12 @@ void ApplyStyle(float dpi_scale) {
     style.PopupBorderSize = 1.0f;
 
     style.WindowPadding = ImVec2(0.0f, 0.0f);
-    style.FramePadding = ImVec2(9.0f, 5.0f);
-    style.ItemSpacing = ImVec2(8.0f, 7.0f);
-    style.ItemInnerSpacing = ImVec2(6.0f, 5.0f);
+    style.FramePadding = ImVec2(6.0f, 4.0f);
+    style.ItemSpacing = ImVec2(6.0f, 6.0f);
+    style.ItemInnerSpacing = ImVec2(5.0f, 4.0f);
 
-    style.IndentSpacing = 18.0f;
-    style.ScrollbarSize = 10.0f;
+    style.IndentSpacing = 16.0f;
+    style.ScrollbarSize = 12.0f;
     style.GrabMinSize = 10.0f;
 
     style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
@@ -829,69 +754,55 @@ void ApplyStyle(float dpi_scale) {
     style.Colors[ImGuiCol_TextDisabled] = COLOR_TEXT_MUTED;
 
     style.Colors[ImGuiCol_WindowBg] = COLOR_WINDOW_BG;
-    style.Colors[ImGuiCol_ChildBg] = COLOR_CARD;
-    style.Colors[ImGuiCol_PopupBg] = MakeColor(17, 19, 22);
+    style.Colors[ImGuiCol_ChildBg] = COLOR_WINDOW_BG;
+    style.Colors[ImGuiCol_PopupBg] = MakeColor(255, 255, 255);
 
-    style.Colors[ImGuiCol_Border] = COLOR_BORDER;
+    style.Colors[ImGuiCol_Border] = COLOR_GROUP_BORDER;
     style.Colors[ImGuiCol_BorderShadow] = MakeColor(0, 0, 0, 0);
 
-    style.Colors[ImGuiCol_FrameBg] = MakeColor(26, 29, 33);
-    style.Colors[ImGuiCol_FrameBgHovered] = MakeColor(36, 42, 47);
-    style.Colors[ImGuiCol_FrameBgActive] = MakeColor(43, 49, 54);
+    style.Colors[ImGuiCol_FrameBg] = MakeColor(255, 255, 255);
+    style.Colors[ImGuiCol_FrameBgHovered] = MakeColor(232, 242, 252);
+    style.Colors[ImGuiCol_FrameBgActive] = MakeColor(214, 234, 252);
 
-    style.Colors[ImGuiCol_TitleBg] = MakeColor(15, 17, 19);
-    style.Colors[ImGuiCol_TitleBgActive] = MakeColor(15, 17, 19);
-    style.Colors[ImGuiCol_TitleBgCollapsed] = MakeColor(15, 17, 19);
+    style.Colors[ImGuiCol_TitleBg] = COLOR_HEADER_BG;
+    style.Colors[ImGuiCol_TitleBgActive] = COLOR_HEADER_BG;
+    style.Colors[ImGuiCol_TitleBgCollapsed] = COLOR_HEADER_BG;
 
-    style.Colors[ImGuiCol_MenuBarBg] = COLOR_CARD;
+    style.Colors[ImGuiCol_MenuBarBg] = COLOR_WINDOW_BG;
 
-    style.Colors[ImGuiCol_ScrollbarBg] = MakeColor(13, 15, 17);
-    style.Colors[ImGuiCol_ScrollbarGrab] = MakeColor(55, 61, 67);
-    style.Colors[ImGuiCol_ScrollbarGrabHovered] = MakeColor(76, 84, 92);
-    style.Colors[ImGuiCol_ScrollbarGrabActive] = COLOR_GREEN_DARK;
+    style.Colors[ImGuiCol_ScrollbarBg] = MakeColor(235, 235, 235);
+    style.Colors[ImGuiCol_ScrollbarGrab] = MakeColor(195, 195, 195);
+    style.Colors[ImGuiCol_ScrollbarGrabHovered] = MakeColor(165, 165, 165);
+    style.Colors[ImGuiCol_ScrollbarGrabActive] = MakeColor(130, 130, 130);
 
-    style.Colors[ImGuiCol_CheckMark] = COLOR_GREEN;
-    style.Colors[ImGuiCol_SliderGrab] = COLOR_GREEN;
-    style.Colors[ImGuiCol_SliderGrabActive] = MakeColor(92, 235, 65);
+    style.Colors[ImGuiCol_CheckMark] = COLOR_BLUE_BTN;
+    style.Colors[ImGuiCol_SliderGrab] = COLOR_BLUE_BTN;
+    style.Colors[ImGuiCol_SliderGrabActive] = COLOR_BLUE_BTN_ACT;
 
-    style.Colors[ImGuiCol_Button] = MakeColor(28, 32, 36);
-    style.Colors[ImGuiCol_ButtonHovered] = MakeColor(42, 48, 53);
-    style.Colors[ImGuiCol_ButtonActive] = MakeColor(48, 58, 50);
+    style.Colors[ImGuiCol_Button] = MakeColor(225, 225, 225);
+    style.Colors[ImGuiCol_ButtonHovered] = MakeColor(205, 228, 248);
+    style.Colors[ImGuiCol_ButtonActive] = MakeColor(180, 212, 242);
 
-    style.Colors[ImGuiCol_Header] = MakeColor(32, 37, 41);
-    style.Colors[ImGuiCol_HeaderHovered] = MakeColor(43, 49, 54);
-    style.Colors[ImGuiCol_HeaderActive] = MakeColor(47, 61, 45);
+    style.Colors[ImGuiCol_Header] = MakeColor(204, 232, 255);
+    style.Colors[ImGuiCol_HeaderHovered] = MakeColor(180, 220, 255);
+    style.Colors[ImGuiCol_HeaderActive] = MakeColor(150, 205, 250);
 
-    style.Colors[ImGuiCol_Separator] = COLOR_BORDER;
-    style.Colors[ImGuiCol_SeparatorHovered] = COLOR_GREEN_DARK;
-    style.Colors[ImGuiCol_SeparatorActive] = COLOR_GREEN;
+    style.Colors[ImGuiCol_Separator] = COLOR_GROUP_BORDER;
+    style.Colors[ImGuiCol_SeparatorHovered] = COLOR_BLUE_BTN;
+    style.Colors[ImGuiCol_SeparatorActive] = COLOR_BLUE_BTN_ACT;
 
-    style.Colors[ImGuiCol_ResizeGrip] = MakeColor(68, 214, 44, 90);
-    style.Colors[ImGuiCol_ResizeGripHovered] = COLOR_GREEN;
-    style.Colors[ImGuiCol_ResizeGripActive] = MakeColor(100, 240, 75);
+    style.Colors[ImGuiCol_ResizeGrip] = MakeColor(0, 0, 0, 0);
+    style.Colors[ImGuiCol_ResizeGripHovered] = MakeColor(0, 0, 0, 0);
+    style.Colors[ImGuiCol_ResizeGripActive] = MakeColor(0, 0, 0, 0);
 
-    style.Colors[ImGuiCol_Tab] = MakeColor(22, 25, 28);
-    style.Colors[ImGuiCol_TabHovered] = MakeColor(39, 47, 39);
-    style.Colors[ImGuiCol_TabSelected] = MakeColor(30, 39, 29);
-    style.Colors[ImGuiCol_TabDimmed] = MakeColor(17, 19, 21);
-    style.Colors[ImGuiCol_TabDimmedSelected] = MakeColor(26, 31, 26);
+    style.Colors[ImGuiCol_Tab] = MakeColor(230, 230, 230);
+    style.Colors[ImGuiCol_TabHovered] = MakeColor(210, 232, 252);
+    style.Colors[ImGuiCol_TabSelected] = MakeColor(245, 245, 245);
+    style.Colors[ImGuiCol_TabDimmed] = MakeColor(220, 220, 220);
+    style.Colors[ImGuiCol_TabDimmedSelected] = MakeColor(240, 240, 240);
 
-    style.Colors[ImGuiCol_PlotLines] = MakeColor(120, 130, 140);
-    style.Colors[ImGuiCol_PlotLinesHovered] = COLOR_GREEN;
-    style.Colors[ImGuiCol_PlotHistogram] = COLOR_GREEN;
-    style.Colors[ImGuiCol_PlotHistogramHovered] = MakeColor(120, 240, 90);
-
-    style.Colors[ImGuiCol_TableHeaderBg] = MakeColor(24, 28, 31);
-    style.Colors[ImGuiCol_TableBorderStrong] = COLOR_BORDER;
-    style.Colors[ImGuiCol_TableBorderLight] = MakeColor(32, 36, 41);
-    style.Colors[ImGuiCol_TableRowBg] = MakeColor(0, 0, 0, 0);
-    style.Colors[ImGuiCol_TableRowBgAlt] = MakeColor(255, 255, 255, 3);
-
-    style.Colors[ImGuiCol_TextSelectedBg] = MakeColor(68, 214, 44, 65);
-    style.Colors[ImGuiCol_NavHighlight] = COLOR_GREEN;
-    style.Colors[ImGuiCol_NavWindowingHighlight] = MakeColor(255, 255, 255, 150);
-    style.Colors[ImGuiCol_NavWindowingDimBg] = MakeColor(0, 0, 0, 120);
-    style.Colors[ImGuiCol_ModalWindowDimBg] = MakeColor(0, 0, 0, 150);
+    style.Colors[ImGuiCol_TextSelectedBg] = MakeColor(45, 125, 200, 70);
+    style.Colors[ImGuiCol_ModalWindowDimBg] = MakeColor(0, 0, 0, 100);
 
     style.ScaleAllSizes(std::max(0.75f, dpi_scale));
 }
@@ -907,7 +818,6 @@ void BuildFontAtlas(float dpi_scale) {
 
     constexpr wchar_t SEGOE_UI_WIDE[] =
         L"C:\\Windows\\Fonts\\segoeui.ttf";
-
     constexpr char SEGOE_UI_NARROW[] =
         "C:\\Windows\\Fonts\\segoeui.ttf";
 
@@ -1002,7 +912,7 @@ void ProcessPendingCapture(AppState& app) {
         app.ApplyHookSettings();
 
         app.notice =
-            "Trigger bound to " + TriggerBindingName(captured) + ".";
+            "Activation key bound to " + TriggerBindingName(captured) + ".";
 
         app.capture_target = CaptureTarget::None;
         return;
@@ -1011,7 +921,7 @@ void ProcessPendingCapture(AppState& app) {
     if (app.capture_target == CaptureTarget::PanicKey) {
         if (captured.type != TriggerType::Keyboard) {
             app.notice =
-                "The panic shortcut must be a keyboard key. Bind it again.";
+                "Panic key must be a keyboard key. Please select again.";
 
             app.capture_target = CaptureTarget::None;
             return;
@@ -1036,218 +946,358 @@ void ProcessPendingCapture(AppState& app) {
 }
 
 // -----------------------------------------------------------------------------
-// Custom controls
+// WinForms-like GroupBox and custom mouse graphic helpers
 // -----------------------------------------------------------------------------
 
-void DrawStatusBadge(bool active, float dpi_scale) {
-    const ImVec2 position = ImGui::GetCursorScreenPos();
-
-    const float height = 23.0f * dpi_scale;
-    const float width = 91.0f * dpi_scale;
+void BeginGroupBox(const char* title, float height, float dpi) {
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
 
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
+    const ImU32 border_col = ImGui::ColorConvertFloat4ToU32(COLOR_GROUP_BORDER);
+    const ImU32 text_col = ImGui::ColorConvertFloat4ToU32(COLOR_TEXT);
 
-    const ImVec2 minimum = position;
-    const ImVec2 maximum(
-        position.x + width,
-        position.y + height
+    const float title_height = ImGui::GetTextLineHeight();
+    const ImVec2 text_size = ImGui::CalcTextSize(title);
+
+    const float pad_x = 8.0f * dpi;
+    const float pad_top = (title_height * 0.5f) + 4.0f * dpi;
+    const float pad_bottom = 8.0f * dpi;
+
+    // Clear gap behind title on top border line
+    const ImVec2 text_pos(pos.x + pad_x, pos.y);
+    draw_list->AddText(text_pos, text_col, title);
+
+    const float gap_left = text_pos.x - 4.0f * dpi;
+    const float gap_right = text_pos.x + text_size.x + 4.0f * dpi;
+    const float top_y = pos.y + title_height * 0.5f;
+
+    // Top border left segment
+    draw_list->AddLine(
+        ImVec2(pos.x, top_y),
+        ImVec2(gap_left, top_y),
+        border_col,
+        1.0f
+    );
+    // Top border right segment
+    draw_list->AddLine(
+        ImVec2(gap_right, top_y),
+        ImVec2(pos.x + width, top_y),
+        border_col,
+        1.0f
+    );
+    // Bottom, left, right borders
+    draw_list->AddLine(
+        ImVec2(pos.x, pos.y + height),
+        ImVec2(pos.x + width, pos.y + height),
+        border_col,
+        1.0f
+    );
+    draw_list->AddLine(
+        ImVec2(pos.x, top_y),
+        ImVec2(pos.x, pos.y + height),
+        border_col,
+        1.0f
+    );
+    draw_list->AddLine(
+        ImVec2(pos.x + width, top_y),
+        ImVec2(pos.x + width, pos.y + height),
+        border_col,
+        1.0f
     );
 
-    const ImVec4 background = active
-        ? MakeColor(23, 49, 20)
-        : MakeColor(38, 41, 45);
-
-    const ImU32 background_color =
-        ImGui::ColorConvertFloat4ToU32(background);
-
-    const ImVec4 accent = active
-        ? COLOR_GREEN
-        : COLOR_TEXT_MUTED;
-
-    draw_list->AddRectFilled(
-        minimum,
-        maximum,
-        background_color,
-        5.0f * dpi_scale
-    );
-
-    const ImVec2 indicator(
-        minimum.x + 13.0f * dpi_scale,
-        minimum.y + height * 0.5f
-    );
-
-    if (active) {
-        draw_list->AddCircleFilled(
-            indicator,
-            6.0f * dpi_scale,
-            IM_COL32(68, 214, 44, 35)
-        );
-
-        draw_list->AddCircleFilled(
-            indicator,
-            3.2f * dpi_scale,
-            IM_COL32(68, 214, 44, 255)
-        );
-    } else {
-        draw_list->AddCircleFilled(
-            indicator,
-            3.2f * dpi_scale,
-            IM_COL32(130, 138, 146, 255)
-        );
-    }
-
-    const char* label = active ? "ACTIVE" : "IDLE";
-
-    const ImVec2 text_size = ImGui::CalcTextSize(label);
-
-    draw_list->AddText(
+    // Advance cursor inside group
+    ImGui::SetCursorScreenPos(
         ImVec2(
-            indicator.x + 11.0f * dpi_scale,
-            minimum.y + (height - text_size.y) * 0.5f
-        ),
-        ImGui::ColorConvertFloat4ToU32(accent),
-        label
-    );
-
-    ImGui::Dummy(ImVec2(width, height));
-}
-
-void DrawTimingBar(
-    const ClickProfile& profile,
-    float dpi_scale
-) {
-    const double cps = std::clamp(
-        profile.target_cps,
-        1.0,
-        200.0
-    );
-
-    const double period_ms = 1000.0 / cps;
-
-    // Duty cycle allowed range is now 0% - 95%.
-    const double requested_hold_ms =
-        period_ms *
-        std::clamp(profile.click_duty_cycle, 0.0, 95.0) /
-        100.0;
-
-    const double hold_floor_ms = std::clamp(
-        profile.min_hold_floor_ms,
-        0.0,
-        40.0
-    );
-
-    const double hold_ms = std::clamp(
-        (std::max)(requested_hold_ms, hold_floor_ms),
-        0.0,
-        period_ms * 0.95
-    );
-
-    const double release_ms = (std::max)(0.0, period_ms - hold_ms);
-
-    const float hold_ratio = static_cast<float>(
-        std::clamp(hold_ms / period_ms, 0.0, 0.95)
-    );
-
-    const float dpi = std::max(0.75f, dpi_scale);
-
-    ImGui::Dummy(ImVec2(0.0f, 2.0f * dpi));
-
-    ImGui::TextDisabled("LIVE CLICK CYCLE");
-    ImGui::SameLine();
-
-    char period_label[64]{};
-
-    std::snprintf(
-        period_label,
-        sizeof(period_label),
-        "%.2f ms total",
-        period_ms
-    );
-
-    const float label_width = ImGui::CalcTextSize(period_label).x;
-
-    ImGui::SetCursorPosX(
-        ImGui::GetCursorPosX() +
-        ImGui::GetContentRegionAvail().x -
-        label_width
-    );
-
-    ImGui::TextDisabled("%s", period_label);
-
-    const ImVec2 bar_position = ImGui::GetCursorScreenPos();
-
-    const float bar_width = ImGui::GetContentRegionAvail().x;
-    const float bar_height = 15.0f * dpi;
-
-    const float hold_width = bar_width * hold_ratio;
-
-    ImDrawList* draw_list = ImGui::GetWindowDrawList();
-
-    draw_list->AddRectFilled(
-        bar_position,
-        ImVec2(
-            bar_position.x + bar_width,
-            bar_position.y + bar_height
-        ),
-        IM_COL32(35, 40, 46, 255),
-        4.0f * dpi
-    );
-
-    if (hold_width > 0.0f) {
-        draw_list->AddRectFilled(
-            bar_position,
-            ImVec2(
-                bar_position.x + hold_width,
-                bar_position.y + bar_height
-            ),
-            IM_COL32(68, 214, 44, 255),
-            4.0f * dpi
-        );
-    }
-
-    draw_list->AddRect(
-        bar_position,
-        ImVec2(
-            bar_position.x + bar_width,
-            bar_position.y + bar_height
-        ),
-        IM_COL32(55, 61, 67, 255),
-        4.0f * dpi
-    );
-
-    ImGui::Dummy(
-        ImVec2(
-            bar_width,
-            bar_height + 3.0f * dpi
+            pos.x + 10.0f * dpi,
+            pos.y + pad_top
         )
     );
 
-    ImGui::TextColored(
-        COLOR_GREEN,
-        "HOLD  %.2f ms",
-        hold_ms
+    // Reserve total group height so next widget starts below
+    // We use an invisible dummy at the end via EndGroupBox.
+    ImGui::BeginGroup();
+    (void)pad_bottom;
+}
+
+void EndGroupBox(float height, float dpi) {
+    ImGui::EndGroup();
+
+    const ImVec2 pos = ImGui::GetItemRectMin();
+    // ItemRectMin is inside; instead track via cursor & known start:
+    // Simpler: BeginGroupBox sets cursor inside, and caller sets
+    // ImGui::SetCursorScreenPos after EndGroupBox? Here we advance
+    // using a dummy equal to remaining height.
+    (void)pos;
+    (void)height;
+    (void)dpi;
+}
+
+// Alternative deterministic group box helper using explicit rectangle.
+struct GroupBoxRect {
+    ImVec2 min;
+    ImVec2 max;
+    ImVec2 content_start;
+
+    GroupBoxRect(const char* title, float height, float dpi) {
+        min = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        max = ImVec2(min.x + width, min.y + height);
+
+        ImDrawList* draw_list = ImGui::GetWindowDrawList();
+        const ImU32 border_col =
+            ImGui::ColorConvertFloat4ToU32(COLOR_GROUP_BORDER);
+        const ImU32 text_col =
+            ImGui::ColorConvertFloat4ToU32(COLOR_TEXT);
+
+        const float title_height = ImGui::GetTextLineHeight();
+        const ImVec2 text_size = ImGui::CalcTextSize(title);
+        const float pad_x = 8.0f * dpi;
+
+        const ImVec2 text_pos(min.x + pad_x, min.y);
+        draw_list->AddText(text_pos, text_col, title);
+
+        const float top_y = min.y + title_height * 0.5f;
+        const float gap_left = text_pos.x - 4.0f * dpi;
+        const float gap_right = text_pos.x + text_size.x + 4.0f * dpi;
+
+        draw_list->AddLine(
+            ImVec2(min.x, top_y),
+            ImVec2(gap_left, top_y),
+            border_col,
+            1.0f
+        );
+        draw_list->AddLine(
+            ImVec2(gap_right, top_y),
+            ImVec2(max.x, top_y),
+            border_col,
+            1.0f
+        );
+        draw_list->AddLine(
+            ImVec2(min.x, max.y),
+            ImVec2(max.x, max.y),
+            border_col,
+            1.0f
+        );
+        draw_list->AddLine(
+            ImVec2(min.x, top_y),
+            ImVec2(min.x, max.y),
+            border_col,
+            1.0f
+        );
+        draw_list->AddLine(
+            ImVec2(max.x, top_y),
+            ImVec2(max.x, max.y),
+            border_col,
+            1.0f
+        );
+
+        content_start = ImVec2(
+            min.x + 10.0f * dpi,
+            min.y + title_height + 4.0f * dpi
+        );
+    }
+
+    void ResetCursor() const {
+        ImGui::SetCursorScreenPos(content_start);
+    }
+
+    void AdvanceCursor() const {
+        ImGui::SetCursorScreenPos(ImVec2(min.x, max.y + 8.0f));
+    }
+
+    float InnerWidth(float dpi) const {
+        return (max.x - min.x) - 20.0f * dpi;
+    }
+};
+
+// Draws a classic mouse diagram inside the Clicks group.
+// Returns clicked button via out param if user clicks a region.
+bool DrawMouseDiagram(
+    MouseButton& selected,
+    float dpi,
+    ImVec2 center,
+    bool& changed
+) {
+    changed = false;
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    const float body_w = 72.0f * dpi;
+    const float body_h = 104.0f * dpi;
+    const float half_w = body_w * 0.5f;
+    const float half_h = body_h * 0.5f;
+
+    const ImVec2 min(center.x - half_w, center.y - half_h);
+    const ImVec2 max(center.x + half_w, center.y + half_h);
+
+    // Invisible buttons for click regions
+    const float top_h = body_h * 0.44f;
+
+    // Left button region
+    ImGui::SetCursorScreenPos(min);
+    ImGui::InvisibleButton(
+        "##mouse_left",
+        ImVec2(half_w, top_h)
+    );
+    if (ImGui::IsItemClicked()) {
+        selected = MouseButton::Left;
+        changed = true;
+    }
+    const bool left_hover = ImGui::IsItemHovered();
+
+    // Middle wheel region
+    ImGui::SetCursorScreenPos(ImVec2(center.x - 9.0f * dpi, min.y));
+    ImGui::InvisibleButton(
+        "##mouse_middle",
+        ImVec2(18.0f * dpi, top_h * 0.95f)
+    );
+    if (ImGui::IsItemClicked()) {
+        selected = MouseButton::Middle;
+        changed = true;
+    }
+    const bool mid_hover = ImGui::IsItemHovered();
+
+    // Right button region
+    ImGui::SetCursorScreenPos(ImVec2(center.x, min.y));
+    ImGui::InvisibleButton(
+        "##mouse_right",
+        ImVec2(half_w, top_h)
+    );
+    if (ImGui::IsItemClicked()) {
+        selected = MouseButton::Right;
+        changed = true;
+    }
+    const bool right_hover = ImGui::IsItemHovered();
+
+    // Colors
+    const ImU32 body_fill = IM_COL32(248, 248, 248, 255);
+    const ImU32 body_border = IM_COL32(70, 70, 70, 255);
+    const ImU32 active_fill = IM_COL32(220, 90, 90, 255);   // soft red like screenshot
+    const ImU32 active_fill_mid = IM_COL32(90, 90, 90, 255);
+    const ImU32 hover_fill = IM_COL32(220, 235, 250, 255);
+    const ImU32 divider_col = IM_COL32(120, 120, 120, 255);
+
+    // Body base rounded shape
+    dl->AddRectFilled(
+        ImVec2(min.x, min.y + half_h * 0.25f),
+        max,
+        body_fill,
+        half_w * 0.85f
+    );
+    dl->AddRect(
+        ImVec2(min.x, min.y + half_h * 0.25f),
+        max,
+        body_border,
+        half_w * 0.85f,
+        0,
+        1.5f
     );
 
-    ImGui::SameLine();
+    // Top button area
+    const float mid_x = center.x;
 
-    ImGui::TextColored(
-        COLOR_TEXT_MUTED,
-        "RELEASE  %.2f ms",
-        release_ms
+    // Left button
+    ImU32 left_col = body_fill;
+    if (selected == MouseButton::Left) {
+        left_col = active_fill;
+    } else if (left_hover) {
+        left_col = hover_fill;
+    }
+    dl->AddRectFilled(
+        ImVec2(min.x, min.y),
+        ImVec2(mid_x - 3.0f * dpi, min.y + top_h),
+        left_col,
+        half_w * 0.85f,
+        ImDrawFlags_RoundCornersTopLeft
     );
+
+    // Right button
+    ImU32 right_col = body_fill;
+    if (selected == MouseButton::Right) {
+        right_col = active_fill;
+    } else if (right_hover) {
+        right_col = hover_fill;
+    }
+    dl->AddRectFilled(
+        ImVec2(mid_x + 3.0f * dpi, min.y),
+        ImVec2(max.x, min.y + top_h),
+        right_col,
+        half_w * 0.85f,
+        ImDrawFlags_RoundCornersTopRight
+    );
+
+    // Middle wheel
+    ImU32 mid_col = IM_COL32(180, 180, 180, 255);
+    if (selected == MouseButton::Middle) {
+        mid_col = active_fill;
+    } else if (mid_hover) {
+        mid_col = hover_fill;
+    }
+    dl->AddRectFilled(
+        ImVec2(mid_x - 5.0f * dpi, min.y + 3.0f * dpi),
+        ImVec2(mid_x + 5.0f * dpi, min.y + top_h * 0.82f),
+        mid_col,
+        4.0f * dpi
+    );
+    dl->AddRect(
+        ImVec2(mid_x - 5.0f * dpi, min.y + 3.0f * dpi),
+        ImVec2(mid_x + 5.0f * dpi, min.y + top_h * 0.82f),
+        body_border,
+        4.0f * dpi
+    );
+
+    // Outline around top buttons & divider lines
+    dl->AddLine(
+        ImVec2(min.x, min.y + top_h),
+        ImVec2(max.x, min.y + top_h),
+        divider_col,
+        1.5f
+    );
+    dl->AddLine(
+        ImVec2(mid_x, min.y),
+        ImVec2(mid_x, min.y + top_h),
+        divider_col,
+        1.5f
+    );
+    dl->AddLine(
+        ImVec2(min.x, min.y + half_h * 0.25f),
+        ImVec2(min.x, min.y + top_h),
+        body_border,
+        1.5f
+    );
+    dl->AddLine(
+        ImVec2(max.x, min.y + half_h * 0.25f),
+        ImVec2(max.x, min.y + top_h),
+        body_border,
+        1.5f
+    );
+    dl->AddLine(
+        ImVec2(min.x, min.y + top_h),
+        ImVec2(min.x, min.y + half_h * 0.25f),
+        body_border,
+        1.5f
+    );
+    dl->AddLine(
+        ImVec2(max.x, min.y + top_h),
+        ImVec2(max.x, min.y + half_h * 0.25f),
+        body_border,
+        1.5f
+    );
+
+    return left_hover || mid_hover || right_hover;
 }
 
 // -----------------------------------------------------------------------------
-// Header and window movement
+// Window header (green classic title bar with status + minimize/close)
 // -----------------------------------------------------------------------------
 
 void DrawWindowHeader(AppState& app) {
     const float dpi = app.dpi_scale;
+    const float header_height = HEADER_HEIGHT * dpi;
 
     const ImVec2 window_position = ImGui::GetWindowPos();
     const ImVec2 window_size = ImGui::GetWindowSize();
-
-    const float header_height = HEADER_HEIGHT * dpi;
 
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
 
@@ -1257,71 +1307,55 @@ void DrawWindowHeader(AppState& app) {
             window_position.x + window_size.x,
             window_position.y + header_height
         ),
-        IM_COL32(15, 17, 19, 255),
-        6.0f * dpi,
-        ImDrawFlags_RoundCornersTop
+        ImGui::ColorConvertFloat4ToU32(COLOR_HEADER_BG)
     );
 
-    draw_list->AddLine(
-        ImVec2(
-            window_position.x,
-            window_position.y + header_height
-        ),
-        ImVec2(
-            window_position.x + window_size.x,
-            window_position.y + header_height
-        ),
-        IM_COL32(36, 40, 46, 255),
-        1.0f
-    );
-
+    // Title text
     ImGui::SetCursorScreenPos(
         ImVec2(
-            window_position.x + 15.0f * dpi,
-            window_position.y + 12.0f * dpi
+            window_position.x + 10.0f * dpi,
+            window_position.y + 6.0f * dpi
         )
     );
+    ImGui::TextColored(
+        MakeColor(255, 255, 255),
+        "Portable AutoClicker"
+    );
 
-    ImGui::TextColored(COLOR_GREEN, "///");
+    // Status indicator on header right (next to buttons)
+    const bool active = app.engine.IsActive();
+    const char* status_text = active ? "ACTIVE" : "IDLE";
+    const ImVec4 status_col = active
+        ? MakeColor(210, 255, 210)
+        : MakeColor(230, 230, 230);
 
-    ImGui::SameLine(0.0f, 8.0f * dpi);
-
-    ImGui::TextUnformatted("PORTABLE CLICKER");
-
-    const float drag_left = 145.0f * dpi;
-    const float button_region = 83.0f * dpi;
-
+    // Drag area in middle of header
+    const float drag_left = 175.0f * dpi;
+    const float buttons_width = 80.0f * dpi;
     const float drag_width =
         (std::max)(
             20.0f * dpi,
-            window_size.x - drag_left - button_region
+            window_size.x - drag_left - buttons_width
         );
 
     ImGui::SetCursorScreenPos(
         ImVec2(
             window_position.x + drag_left,
-            window_position.y + 5.0f * dpi
+            window_position.y
         )
     );
-
     ImGui::InvisibleButton(
         "##header_drag",
-        ImVec2(drag_width, 31.0f * dpi)
+        ImVec2(drag_width, header_height)
     );
 
     if (ImGui::IsItemActivated()) {
         POINT cursor{};
-
         if (GetCursorPos(&cursor)) {
             RECT window_rect{};
-
             if (GetWindowRect(app.hwnd, &window_rect)) {
-                app.drag_offset_x =
-                    cursor.x - window_rect.left;
-
-                app.drag_offset_y =
-                    cursor.y - window_rect.top;
-
+                app.drag_offset_x = cursor.x - window_rect.left;
+                app.drag_offset_y = cursor.y - window_rect.top;
                 app.dragging_window = true;
             }
         }
@@ -1331,7 +1365,6 @@ void DrawWindowHeader(AppState& app) {
         app.dragging_window &&
         ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f)) {
         POINT cursor{};
-
         if (GetCursorPos(&cursor)) {
             SetWindowPos(
                 app.hwnd,
@@ -1351,474 +1384,56 @@ void DrawWindowHeader(AppState& app) {
         app.dragging_window = false;
     }
 
+    // Status pill right before min/close
     ImGui::SetCursorScreenPos(
         ImVec2(
-            window_position.x + window_size.x - 77.0f * dpi,
-            window_position.y + 7.0f * dpi
+            window_position.x + window_size.x - 145.0f * dpi,
+            window_position.y + 6.0f * dpi
+        )
+    );
+    ImGui::TextColored(
+        status_col,
+        "[%s]",
+        status_text
+    );
+
+    // Min / Close buttons
+    ImGui::SetCursorScreenPos(
+        ImVec2(
+            window_position.x + window_size.x - 74.0f * dpi,
+            window_position.y + 3.0f * dpi
         )
     );
 
     ImGui::PushStyleVar(
         ImGuiStyleVar_FramePadding,
-        ImVec2(7.0f * dpi, 3.0f * dpi)
+        ImVec2(6.0f * dpi, 2.0f * dpi)
     );
+    ImGui::PushStyleColor(ImGuiCol_Button, MakeColor(18, 145, 18));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MakeColor(35, 170, 35));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, MakeColor(10, 100, 10));
+    ImGui::PushStyleColor(ImGuiCol_Text, MakeColor(255, 255, 255));
 
-    ImGui::PushStyleColor(
-        ImGuiCol_Button,
-        MakeColor(25, 28, 31)
-    );
-
-    ImGui::PushStyleColor(
-        ImGuiCol_ButtonHovered,
-        MakeColor(48, 54, 59)
-    );
-
-    ImGui::PushStyleColor(
-        ImGuiCol_ButtonActive,
-        MakeColor(60, 68, 73)
-    );
-
-    // Use ASCII '-' instead of em dash '—' (not present in default font atlas).
-    if (ImGui::Button("-", ImVec2(29.0f * dpi, 25.0f * dpi))) {
+    if (ImGui::Button("-", ImVec2(27.0f * dpi, 24.0f * dpi))) {
         ShowWindow(app.hwnd, SW_MINIMIZE);
     }
 
-    ImGui::SameLine(0.0f, 5.0f * dpi);
+    ImGui::SameLine(0.0f, 4.0f * dpi);
 
-    ImGui::PushStyleColor(
-        ImGuiCol_ButtonHovered,
-        MakeColor(105, 35, 35)
-    );
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MakeColor(195, 40, 40));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, MakeColor(150, 25, 25));
 
-    ImGui::PushStyleColor(
-        ImGuiCol_ButtonActive,
-        MakeColor(150, 42, 42)
-    );
-
-    if (ImGui::Button("X", ImVec2(29.0f * dpi, 25.0f * dpi))) {
+    if (ImGui::Button("X", ImVec2(27.0f * dpi, 24.0f * dpi))) {
         PostMessageW(app.hwnd, WM_CLOSE, 0, 0);
     }
 
     ImGui::PopStyleColor(2);
-    ImGui::PopStyleColor(3);
+    ImGui::PopStyleColor(4);
     ImGui::PopStyleVar();
 }
 
 // -----------------------------------------------------------------------------
-// Clicker tab
-// -----------------------------------------------------------------------------
-
-void DrawClickerTab(AppState& app) {
-    ClickProfile& profile = app.CurrentProfile();
-
-    const float dpi = app.dpi_scale;
-
-    ImGui::SetCursorPosY(
-        ImGui::GetCursorPosY() + 2.0f * dpi
-    );
-
-    ImGui::TextDisabled("ENGINE STATUS");
-
-    ImGui::SameLine();
-
-    DrawStatusBadge(
-        app.engine.IsActive(),
-        dpi
-    );
-
-    if (!app.hooks_ready) {
-        ImGui::SameLine();
-
-        ImGui::TextColored(
-            COLOR_RED,
-            "HOTKEYS OFFLINE"
-        );
-    }
-
-    bool engine_settings_changed = false;
-
-    // Target CPS text input
-    ImGui::TextUnformatted("Target CPS (1 - 200)");
-
-    double target_cps = profile.target_cps;
-
-    ImGui::SetNextItemWidth(-1.0f);
-
-    if (ImGui::InputDouble(
-            "##target_cps",
-            &target_cps,
-            0.0,
-            0.0,
-            "%.2f",
-            ImGuiInputTextFlags_CharsDecimal
-        )) {
-        if (std::isfinite(target_cps)) {
-            profile.target_cps = target_cps;
-            engine_settings_changed = true;
-        }
-    }
-
-    if (ImGui::IsItemDeactivatedAfterEdit()) {
-        profile.target_cps = std::clamp(
-            std::isfinite(profile.target_cps)
-                ? profile.target_cps
-                : 12.0,
-            1.0,
-            200.0
-        );
-        engine_settings_changed = true;
-    }
-
-    // Click Duty Cycle text input (now allows 0% - 95%)
-    ImGui::TextUnformatted("Click Duty Cycle % (0 - 95)");
-
-    double duty = profile.click_duty_cycle;
-
-    ImGui::SetNextItemWidth(-1.0f);
-
-    if (ImGui::InputDouble(
-            "##click_duty_cycle",
-            &duty,
-            0.0,
-            0.0,
-            "%.1f",
-            ImGuiInputTextFlags_CharsDecimal
-        )) {
-        if (std::isfinite(duty)) {
-            profile.click_duty_cycle = duty;
-            engine_settings_changed = true;
-        }
-    }
-
-    if (ImGui::IsItemDeactivatedAfterEdit()) {
-        profile.click_duty_cycle = std::clamp(
-            std::isfinite(profile.click_duty_cycle)
-                ? profile.click_duty_cycle
-                : 50.0,
-            0.0,
-            95.0
-        );
-        engine_settings_changed = true;
-    }
-
-    // Target Mouse Button
-    ImGui::TextUnformatted("Target Mouse Button");
-
-    int mouse_button =
-        static_cast<int>(profile.target_mouse_button);
-
-    constexpr const char* mouse_button_names[]{
-        "Left",
-        "Right",
-        "Middle"
-    };
-
-    ImGui::SetNextItemWidth(-1.0f);
-
-    if (ImGui::Combo(
-            "##target_mouse_button",
-            &mouse_button,
-            mouse_button_names,
-            IM_ARRAYSIZE(mouse_button_names)
-        )) {
-        if (mouse_button == static_cast<int>(MouseButton::Right)) {
-            profile.target_mouse_button = MouseButton::Right;
-        } else if (mouse_button ==
-                   static_cast<int>(MouseButton::Middle)) {
-            profile.target_mouse_button = MouseButton::Middle;
-        } else {
-            profile.target_mouse_button = MouseButton::Left;
-        }
-
-        engine_settings_changed = true;
-    }
-
-    if (engine_settings_changed) {
-        app.ApplyEngineSettings();
-    }
-
-    ImGui::Separator();
-
-    DrawTimingBar(profile, dpi);
-}
-
-// -----------------------------------------------------------------------------
-// Keybinds tab
-// -----------------------------------------------------------------------------
-
-void DrawKeybindsTab(AppState& app) {
-    ClickProfile& profile = app.CurrentProfile();
-
-    const float dpi = app.dpi_scale;
-
-    ImGui::TextDisabled("TRIGGER BINDING");
-
-    std::string trigger_label;
-
-    if (app.capture_target == CaptureTarget::Trigger) {
-        trigger_label = "PRESS A KEY OR MOUSE BUTTON...";
-    } else {
-        trigger_label =
-            "Click to Bind  [" +
-            TriggerBindingName(profile.trigger) +
-            "]";
-    }
-
-    ImGui::SetNextItemWidth(-1.0f);
-
-    if (ImGui::Button(
-            trigger_label.c_str(),
-            ImVec2(0.0f, 34.0f * dpi)
-        )) {
-        app.capture_target = CaptureTarget::Trigger;
-        app.hooks.SetCaptureMode(true);
-    }
-
-    ImGui::SetCursorPosY(
-        ImGui::GetCursorPosY() + 5.0f * dpi
-    );
-
-    ImGui::TextDisabled("TRIGGER MODE");
-
-    ImGui::SameLine();
-
-    bool hold_mode =
-        profile.trigger_mode == TriggerMode::Hold;
-
-    bool toggle_mode =
-        profile.trigger_mode == TriggerMode::Toggle;
-
-    if (ImGui::RadioButton("Hold", hold_mode)) {
-        profile.trigger_mode = TriggerMode::Hold;
-        app.ApplyHookSettings();
-    }
-
-    ImGui::SameLine(0.0f, 20.0f * dpi);
-
-    if (ImGui::RadioButton("Toggle", toggle_mode)) {
-        profile.trigger_mode = TriggerMode::Toggle;
-        app.ApplyHookSettings();
-    }
-
-    ImGui::Separator();
-
-    bool block_original = profile.block_original_input;
-
-    if (ImGui::Checkbox(
-            "Block Original Trigger Input",
-            &block_original
-        )) {
-        profile.block_original_input = block_original;
-        app.ApplyHookSettings();
-    }
-
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip(
-            "Swallows the physical trigger DOWN and UP events when enabled."
-        );
-    }
-
-    ImGui::Separator();
-
-    ImGui::TextDisabled("EMERGENCY PANIC");
-
-    const std::string panic_name =
-        KeyboardKeyName(profile.panic_key);
-
-    std::string panic_label;
-
-    if (app.capture_target == CaptureTarget::PanicKey) {
-        panic_label = "PRESS A KEY...";
-    } else {
-        panic_label = "Bind Panic Key  [" + panic_name + "]";
-    }
-
-    ImGui::SetNextItemWidth(-1.0f);
-
-    if (ImGui::Button(
-            panic_label.c_str(),
-            ImVec2(0.0f, 34.0f * dpi)
-        )) {
-        app.capture_target = CaptureTarget::PanicKey;
-        app.hooks.SetCaptureMode(true);
-    }
-
-    ImGui::TextDisabled(
-        "Default: F8. Stops clicking and releases a held button."
-    );
-}
-
-// -----------------------------------------------------------------------------
-// Profiles tab
-// -----------------------------------------------------------------------------
-
-void DrawProfilesTab(AppState& app) {
-    const float dpi = app.dpi_scale;
-
-    ClickProfile& profile = app.CurrentProfile();
-
-    ImGui::TextDisabled("ACTIVE PROFILE");
-
-    if (ImGui::BeginCombo(
-            "##profile_selector",
-            profile.name.c_str()
-        )) {
-        for (std::size_t i = 0; i < app.config.profiles.size(); ++i) {
-            const bool selected =
-                i == app.selected_profile_index;
-
-            ImGui::PushID(static_cast<int>(i));
-
-            if (ImGui::Selectable(
-                    app.config.profiles[i].name.c_str(),
-                    selected
-                )) {
-                app.SelectProfile(i);
-            }
-
-            if (selected) {
-                ImGui::SetItemDefaultFocus();
-            }
-
-            ImGui::PopID();
-        }
-
-        ImGui::EndCombo();
-    }
-
-    ImGui::SetCursorPosY(
-        ImGui::GetCursorPosY() + 4.0f * dpi
-    );
-
-    ImGui::TextDisabled("CREATE PROFILE");
-
-    ImGui::SetNextItemWidth(-1.0f);
-
-    ImGui::InputText(
-        "##new_profile_name",
-        app.new_profile_name.data(),
-        app.new_profile_name.size()
-    );
-
-    if (ImGui::Button(
-            "Create",
-            ImVec2(105.0f * dpi, 29.0f * dpi)
-        )) {
-        std::string requested_name =
-            app.new_profile_name.data();
-
-        requested_name = autoclicker::config_detail::
-            SanitizeProfileName(std::move(requested_name));
-
-        bool duplicate = false;
-
-        for (const ClickProfile& existing : app.config.profiles) {
-            if (AppState::EqualsIgnoreCase(
-                    existing.name,
-                    requested_name
-                )) {
-                duplicate = true;
-                break;
-            }
-        }
-
-        if (duplicate) {
-            app.notice = "A profile with that name already exists.";
-        } else {
-            ClickProfile created = app.CurrentProfile();
-            created.name = requested_name;
-
-            app.config.profiles.push_back(std::move(created));
-
-            app.selected_profile_index =
-                app.config.profiles.size() - 1;
-
-            app.config.selected_profile = requested_name;
-
-            app.new_profile_name.fill('\0');
-
-            app.ApplyAllSettings();
-
-            app.notice = "Created profile: " + requested_name;
-        }
-    }
-
-    ImGui::SameLine();
-
-    if (ImGui::Button(
-            "Save Profile",
-            ImVec2(105.0f * dpi, 29.0f * dpi)
-        )) {
-        app.SaveConfig();
-    }
-
-    ImGui::SameLine();
-
-    const bool can_delete =
-        app.config.profiles.size() > 1;
-
-    if (!can_delete) {
-        ImGui::BeginDisabled();
-    }
-
-    if (ImGui::Button(
-            "Delete",
-            ImVec2(75.0f * dpi, 29.0f * dpi)
-        )) {
-        const std::string removed_name =
-            app.CurrentProfile().name;
-
-        app.config.profiles.erase(
-            app.config.profiles.begin() +
-            static_cast<std::ptrdiff_t>(
-                app.selected_profile_index
-            )
-        );
-
-        if (app.selected_profile_index >= app.config.profiles.size()) {
-            app.selected_profile_index =
-                app.config.profiles.size() - 1;
-        }
-
-        app.config.selected_profile = app.CurrentProfile().name;
-
-        app.ApplyAllSettings();
-
-        app.notice = "Deleted profile: " + removed_name;
-    }
-
-    if (!can_delete) {
-        ImGui::EndDisabled();
-    }
-
-    ImGui::Separator();
-
-    bool always_on_top = profile.always_on_top;
-
-    if (ImGui::Checkbox(
-            "Always on Top",
-            &always_on_top
-        )) {
-        profile.always_on_top = always_on_top;
-        app.ApplyAlwaysOnTop();
-    }
-
-    ImGui::TextDisabled(
-        "Profiles are stored in config.ini beside the executable."
-    );
-
-    if (!app.notice.empty()) {
-        ImGui::Separator();
-
-        ImGui::TextWrapped(
-            "%s",
-            app.notice.c_str()
-        );
-    }
-}
-
-// -----------------------------------------------------------------------------
-// Main ImGui window
+// Main unified UI (Speed AutoClicker style GroupBox layout)
 // -----------------------------------------------------------------------------
 
 void DrawMainWindow(AppState& app) {
@@ -1858,33 +1473,654 @@ void DrawMainWindow(AppState& app) {
 
     DrawWindowHeader(app);
 
+    // Content starts below header with margin
+    const float margin_x = 10.0f * dpi;
     ImGui::SetCursorPos(
         ImVec2(
-            13.0f * dpi,
-            (HEADER_HEIGHT + 5.0f) * dpi
+            margin_x,
+            HEADER_HEIGHT * dpi + 8.0f * dpi
         )
     );
 
-    if (ImGui::BeginTabBar(
-            "##main_tabs",
-            ImGuiTabBarFlags_None
-        )) {
-        if (ImGui::BeginTabItem("Clicker")) {
-            DrawClickerTab(app);
-            ImGui::EndTabItem();
+    ClickProfile& profile = app.CurrentProfile();
+    bool engine_changed = false;
+
+    // =========================================================================
+    // GROUP 1: Activation
+    // =========================================================================
+    {
+        GroupBoxRect gb("Activation", 88.0f * dpi, dpi);
+
+        // Row 1: Activation Key + SELECT...
+        gb.ResetCursor();
+
+        const float label_w = 120.0f * dpi;
+        const float select_w = 105.0f * dpi;
+        const float row_w = gb.InnerWidth(dpi);
+        const float key_box_w = (std::max)(120.0f * dpi, row_w - label_w - select_w - 12.0f * dpi);
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Activation Key:");
+
+        ImGui::SameLine(label_w);
+
+        const bool capturing_trigger =
+            app.capture_target == CaptureTarget::Trigger;
+
+        std::string key_box_text = capturing_trigger
+            ? "PRESS KEY..."
+            : TriggerBindingName(profile.trigger);
+
+        // Key display box (read-only look button)
+        ImGui::PushStyleColor(ImGuiCol_Button, MakeColor(238, 238, 238));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MakeColor(228, 236, 248));
+        ImGui::PushStyleColor(ImGuiCol_Text, COLOR_TEXT);
+        if (ImGui::Button(
+                key_box_text.c_str(),
+                ImVec2(key_box_w, 26.0f * dpi)
+            )) {
+            app.capture_target = CaptureTarget::Trigger;
+            app.hooks.SetCaptureMode(true);
+        }
+        ImGui::PopStyleColor(3);
+
+        ImGui::SameLine();
+
+        ImGui::PushStyleColor(ImGuiCol_Button, COLOR_BLUE_BTN);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, COLOR_BLUE_BTN_HOV);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, COLOR_BLUE_BTN_ACT);
+        ImGui::PushStyleColor(ImGuiCol_Text, MakeColor(255, 255, 255));
+
+        if (ImGui::Button(
+                capturing_trigger ? "CANCEL" : "SELECT...",
+                ImVec2(select_w, 26.0f * dpi)
+            )) {
+            if (capturing_trigger) {
+                app.capture_target = CaptureTarget::None;
+                app.hooks.SetCaptureMode(false);
+            } else {
+                app.capture_target = CaptureTarget::Trigger;
+                app.hooks.SetCaptureMode(true);
+            }
+        }
+        ImGui::PopStyleColor(4);
+
+        // Row 2: Activation Mode + Panic Key button
+        ImGui::SetCursorScreenPos(
+            ImVec2(
+                gb.content_start.x,
+                gb.content_start.y + 36.0f * dpi
+            )
+        );
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Activation Mode:");
+
+        ImGui::SameLine(label_w);
+
+        bool hold_mode = profile.trigger_mode == TriggerMode::Hold;
+        bool toggle_mode = profile.trigger_mode == TriggerMode::Toggle;
+
+        if (ImGui::RadioButton("hold", hold_mode)) {
+            profile.trigger_mode = TriggerMode::Hold;
+            app.ApplyHookSettings();
         }
 
-        if (ImGui::BeginTabItem("Keybinds")) {
-            DrawKeybindsTab(app);
-            ImGui::EndTabItem();
+        ImGui::SameLine(0.0f, 14.0f * dpi);
+
+        if (ImGui::RadioButton("toggle", toggle_mode)) {
+            profile.trigger_mode = TriggerMode::Toggle;
+            app.ApplyHookSettings();
         }
 
-        if (ImGui::BeginTabItem("Profiles")) {
-            DrawProfilesTab(app);
-            ImGui::EndTabItem();
+        // Panic key button on right
+        const bool capturing_panic =
+            app.capture_target == CaptureTarget::PanicKey;
+
+        const std::string panic_label = capturing_panic
+            ? "PRESS KEY..."
+            : "Panic Key: " + KeyboardKeyName(profile.panic_key);
+
+        const float panic_w = 115.0f * dpi;
+        ImGui::SameLine(
+            (std::max)(
+                ImGui::GetCursorPosX() + 8.0f * dpi,
+                gb.min.x + gb.InnerWidth(dpi) - panic_w + 10.0f * dpi
+            )
+        );
+
+        ImGui::PushStyleColor(ImGuiCol_Button, COLOR_BLUE_BTN);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, COLOR_BLUE_BTN_HOV);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, COLOR_BLUE_BTN_ACT);
+        ImGui::PushStyleColor(ImGuiCol_Text, MakeColor(255, 255, 255));
+
+        if (ImGui::Button(
+                panic_label.c_str(),
+                ImVec2(panic_w, 24.0f * dpi)
+            )) {
+            if (capturing_panic) {
+                app.capture_target = CaptureTarget::None;
+                app.hooks.SetCaptureMode(false);
+            } else {
+                app.capture_target = CaptureTarget::PanicKey;
+                app.hooks.SetCaptureMode(true);
+            }
+        }
+        ImGui::PopStyleColor(4);
+
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip(
+                "Emergency stop key (default F8). Stops clicking immediately."
+            );
         }
 
-        ImGui::EndTabBar();
+        gb.AdvanceCursor();
+    }
+
+    // =========================================================================
+    // GROUP 2: Clicks (mouse button selection with mouse graphic)
+    // =========================================================================
+    {
+        GroupBoxRect gb("Clicks", 162.0f * dpi, dpi);
+
+        gb.ResetCursor();
+
+        const float inner_w = gb.InnerWidth(dpi);
+        const float center_x = gb.content_start.x + inner_w * 0.5f;
+        const ImVec2 mouse_center(
+            center_x,
+            gb.content_start.y + 76.0f * dpi
+        );
+
+        // Top center: Middle mouse button radio
+        {
+            const char* mid_label = "middle Mouse Button (Scroll Wheel)";
+            const char* mid_sub = "MButton";
+            const float mid_w = ImGui::CalcTextSize(mid_label).x;
+            const float sub_w = ImGui::CalcTextSize(mid_sub).x;
+
+            ImGui::SetCursorScreenPos(
+                ImVec2(
+                    center_x - (ImGui::CalcTextSize("o ").x + mid_w) * 0.5f,
+                    gb.content_start.y
+                )
+            );
+
+            bool mid_selected =
+                profile.target_mouse_button == MouseButton::Middle;
+
+            if (ImGui::RadioButton(mid_label, mid_selected)) {
+                profile.target_mouse_button = MouseButton::Middle;
+                engine_changed = true;
+            }
+
+            ImGui::SetCursorScreenPos(
+                ImVec2(
+                    center_x - sub_w * 0.5f,
+                    gb.content_start.y + 20.0f * dpi
+                )
+            );
+            ImGui::TextUnformatted(mid_sub);
+        }
+
+        // Left mouse button radio (left of mouse graphic)
+        {
+            const float left_block_w = 148.0f * dpi;
+            ImGui::SetCursorScreenPos(
+                ImVec2(
+                    gb.content_start.x + 4.0f * dpi,
+                    mouse_center.y - 14.0f * dpi
+                )
+            );
+
+            bool left_selected =
+                profile.target_mouse_button == MouseButton::Left;
+
+            if (ImGui::RadioButton("left Mouse Button", left_selected)) {
+                profile.target_mouse_button = MouseButton::Left;
+                engine_changed = true;
+            }
+
+            ImGui::SetCursorScreenPos(
+                ImVec2(
+                    gb.content_start.x + 22.0f * dpi,
+                    mouse_center.y + 4.0f * dpi
+                )
+            );
+            ImGui::TextUnformatted("LButton");
+
+            (void)left_block_w;
+        }
+
+        // Right mouse button radio (right of mouse graphic)
+        {
+            ImGui::SetCursorScreenPos(
+                ImVec2(
+                    center_x + 54.0f * dpi,
+                    mouse_center.y - 14.0f * dpi
+                )
+            );
+
+            bool right_selected =
+                profile.target_mouse_button == MouseButton::Right;
+
+            if (ImGui::RadioButton("right Mouse Button", right_selected)) {
+                profile.target_mouse_button = MouseButton::Right;
+                engine_changed = true;
+            }
+
+            ImGui::SetCursorScreenPos(
+                ImVec2(
+                    center_x + 72.0f * dpi,
+                    mouse_center.y + 4.0f * dpi
+                )
+            );
+            ImGui::TextUnformatted("RButton");
+        }
+
+        // Draw the mouse graphic in center (clickable)
+        {
+            // Temporarily move cursor to avoid interfering with drawlist items
+            MouseButton selected = profile.target_mouse_button;
+            bool mouse_clicked = false;
+
+            // Keep ImGui interactive items working despite custom drawing
+            const ImVec2 saved_cursor = ImGui::GetCursorScreenPos();
+
+            DrawMouseDiagram(
+                selected,
+                dpi,
+                mouse_center,
+                mouse_clicked
+            );
+
+            ImGui::SetCursorScreenPos(saved_cursor);
+
+            if (mouse_clicked &&
+                selected != profile.target_mouse_button) {
+                profile.target_mouse_button = selected;
+                engine_changed = true;
+            }
+        }
+
+        gb.AdvanceCursor();
+    }
+
+    // =========================================================================
+    // GROUP 3: Click rate
+    // =========================================================================
+    {
+        GroupBoxRect gb("Click rate", 110.0f * dpi, dpi);
+
+        gb.ResetCursor();
+
+        // Row 1: CPS input + label
+        double target_cps = profile.target_cps;
+
+        ImGui::SetNextItemWidth(105.0f * dpi);
+
+        if (ImGui::InputDouble(
+                "##target_cps",
+                &target_cps,
+                0.5,
+                5.0,
+                "%.2f",
+                ImGuiInputTextFlags_CharsDecimal
+            )) {
+            if (std::isfinite(target_cps)) {
+                profile.target_cps = target_cps;
+                engine_changed = true;
+            }
+        }
+
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            profile.target_cps = std::clamp(
+                std::isfinite(profile.target_cps)
+                    ? profile.target_cps
+                    : 12.0,
+                1.0,
+                200.0
+            );
+            engine_changed = true;
+        }
+
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Clicks per second");
+
+        // Row 2: Duty cycle input + label
+        ImGui::SetCursorScreenPos(
+            ImVec2(
+                gb.content_start.x,
+                gb.content_start.y + 34.0f * dpi
+            )
+        );
+
+        double duty = profile.click_duty_cycle;
+
+        ImGui::SetNextItemWidth(105.0f * dpi);
+
+        if (ImGui::InputDouble(
+                "##click_duty_cycle",
+                &duty,
+                1.0,
+                10.0,
+                "%.2f",
+                ImGuiInputTextFlags_CharsDecimal
+            )) {
+            if (std::isfinite(duty)) {
+                profile.click_duty_cycle = duty;
+                engine_changed = true;
+            }
+        }
+
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            profile.click_duty_cycle = std::clamp(
+                std::isfinite(profile.click_duty_cycle)
+                    ? profile.click_duty_cycle
+                    : 50.0,
+                0.0,
+                95.0
+            );
+            engine_changed = true;
+        }
+
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Click duty cycle:  %  (0 - 95)");
+
+        // Row 3: Click / Wait summary right-aligned like Speed AutoClicker
+        const double cps = std::clamp(profile.target_cps, 1.0, 200.0);
+        const double period_ms = 1000.0 / cps;
+
+        const double requested_hold_ms =
+            period_ms *
+            std::clamp(profile.click_duty_cycle, 0.0, 95.0) /
+            100.0;
+
+        const double hold_ms = std::clamp(
+            requested_hold_ms,
+            0.0,
+            period_ms * 0.95
+        );
+
+        const double wait_ms = (std::max)(0.0, period_ms - hold_ms);
+
+        char summary[96]{};
+        std::snprintf(
+            summary,
+            sizeof(summary),
+            "Click / Wait: %.1f ms / %.1f ms",
+            hold_ms,
+            wait_ms
+        );
+
+        const float summary_w = ImGui::CalcTextSize(summary).x;
+        ImGui::SetCursorScreenPos(
+            ImVec2(
+                gb.max.x - summary_w - 14.0f * dpi,
+                gb.content_start.y + 68.0f * dpi
+            )
+        );
+        ImGui::TextUnformatted(summary);
+
+        gb.AdvanceCursor();
+    }
+
+    // =========================================================================
+    // GROUP 4: Profiles & Misc
+    // =========================================================================
+    {
+        GroupBoxRect gb("Profiles & Misc", 104.0f * dpi, dpi);
+
+        gb.ResetCursor();
+
+        // Row 1: Profile combo + Save + Delete
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Profile:");
+
+        ImGui::SameLine(65.0f * dpi);
+
+        const float combo_w = 190.0f * dpi;
+
+        ImGui::SetNextItemWidth(combo_w);
+
+        if (ImGui::BeginCombo(
+                "##profile_selector",
+                profile.name.c_str()
+            )) {
+            for (std::size_t i = 0; i < app.config.profiles.size(); ++i) {
+                const bool selected =
+                    i == app.selected_profile_index;
+
+                ImGui::PushID(static_cast<int>(i));
+
+                if (ImGui::Selectable(
+                        app.config.profiles[i].name.c_str(),
+                        selected
+                    )) {
+                    app.SelectProfile(i);
+                }
+
+                if (selected) {
+                    ImGui::SetItemDefaultFocus();
+                }
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
+        }
+
+        ImGui::SameLine();
+
+        if (ImGui::Button(
+                "Save",
+                ImVec2(68.0f * dpi, 24.0f * dpi)
+            )) {
+            app.SaveConfig();
+        }
+
+        ImGui::SameLine();
+
+        const bool can_delete = app.config.profiles.size() > 1;
+
+        if (!can_delete) {
+            ImGui::BeginDisabled();
+        }
+
+        if (ImGui::Button(
+                "Delete",
+                ImVec2(68.0f * dpi, 24.0f * dpi)
+            )) {
+            const std::string removed_name =
+                app.CurrentProfile().name;
+
+            app.config.profiles.erase(
+                app.config.profiles.begin() +
+                static_cast<std::ptrdiff_t>(
+                    app.selected_profile_index
+                )
+            );
+
+            if (app.selected_profile_index >= app.config.profiles.size()) {
+                app.selected_profile_index =
+                    app.config.profiles.size() - 1;
+            }
+
+            app.config.selected_profile = app.CurrentProfile().name;
+
+            app.ApplyAllSettings();
+
+            app.notice = "Deleted profile: " + removed_name;
+        }
+
+        if (!can_delete) {
+            ImGui::EndDisabled();
+        }
+
+        // Row 2: Create profile + Always on top
+        ImGui::SetCursorScreenPos(
+            ImVec2(
+                gb.content_start.x,
+                gb.content_start.y + 34.0f * dpi
+            )
+        );
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("New profile:");
+
+        ImGui::SameLine(85.0f * dpi);
+
+        ImGui::SetNextItemWidth(170.0f * dpi);
+        ImGui::InputText(
+            "##new_profile_name",
+            app.new_profile_name.data(),
+            app.new_profile_name.size()
+        );
+
+        ImGui::SameLine();
+
+        if (ImGui::Button(
+                "Create",
+                ImVec2(68.0f * dpi, 24.0f * dpi)
+            )) {
+            std::string requested_name =
+                app.new_profile_name.data();
+
+            requested_name = autoclicker::config_detail::
+                SanitizeProfileName(std::move(requested_name));
+
+            bool duplicate = false;
+
+            for (const ClickProfile& existing : app.config.profiles) {
+                if (AppState::EqualsIgnoreCase(
+                        existing.name,
+                        requested_name
+                    )) {
+                    duplicate = true;
+                    break;
+                }
+            }
+
+            if (duplicate) {
+                app.notice = "A profile with that name already exists.";
+            } else {
+                ClickProfile created = app.CurrentProfile();
+                created.name = requested_name;
+
+                app.config.profiles.push_back(std::move(created));
+
+                app.selected_profile_index =
+                    app.config.profiles.size() - 1;
+
+                app.config.selected_profile = requested_name;
+
+                app.new_profile_name.fill('\0');
+
+                app.ApplyAllSettings();
+
+                app.notice = "Created profile: " + requested_name;
+            }
+        }
+
+        // Always on top on right
+        {
+            bool always_on_top = profile.always_on_top;
+            const float top_w = 120.0f * dpi;
+
+            ImGui::SameLine(
+                (std::max)(
+                    ImGui::GetCursorPosX() + 6.0f * dpi,
+                    gb.max.x - top_w - 8.0f * dpi
+                )
+            );
+
+            if (ImGui::Checkbox("Always on Top", &always_on_top)) {
+                profile.always_on_top = always_on_top;
+                app.ApplyAlwaysOnTop();
+            }
+        }
+
+        // Notice text line (if any)
+        if (!app.notice.empty()) {
+            ImGui::SetCursorScreenPos(
+                ImVec2(
+                    gb.content_start.x,
+                    gb.content_start.y + 66.0f * dpi
+                )
+            );
+            ImGui::TextColored(COLOR_TEXT_MUTED, "%s", app.notice.c_str());
+        } else {
+            ImGui::SetCursorScreenPos(
+                ImVec2(
+                    gb.content_start.x,
+                    gb.content_start.y + 66.0f * dpi
+                )
+            );
+            ImGui::TextColored(
+                COLOR_TEXT_MUTED,
+                "Config saved beside executable as config.ini"
+            );
+        }
+
+        gb.AdvanceCursor();
+    }
+
+    if (engine_changed) {
+        app.ApplyEngineSettings();
+    }
+
+    // =========================================================================
+    // Bottom buttons: Save & Close / Exit (like OK / EXIT)
+    // =========================================================================
+    {
+        const float footer_y =
+            io.DisplaySize.y - 42.0f * dpi;
+
+        const float btn_w = 105.0f * dpi;
+        const float btn_h = 28.0f * dpi;
+
+        ImGui::SetCursorPos(
+            ImVec2(
+                io.DisplaySize.x - margin_x - btn_w * 2.0f - 8.0f * dpi,
+                footer_y
+            )
+        );
+
+        ImGui::PushStyleColor(ImGuiCol_Button, COLOR_BLUE_BTN);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, COLOR_BLUE_BTN_HOV);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, COLOR_BLUE_BTN_ACT);
+        ImGui::PushStyleColor(ImGuiCol_Text, MakeColor(255, 255, 255));
+
+        if (ImGui::Button("SAVE", ImVec2(btn_w, btn_h))) {
+            app.SaveConfig();
+        }
+
+        ImGui::SameLine(0.0f, 8.0f * dpi);
+
+        if (ImGui::Button("EXIT", ImVec2(btn_w, btn_h))) {
+            PostMessageW(app.hwnd, WM_CLOSE, 0, 0);
+        }
+
+        ImGui::PopStyleColor(4);
+
+        // Engine status in footer left
+        ImGui::SetCursorPos(
+            ImVec2(margin_x, footer_y + 6.0f * dpi)
+        );
+
+        const bool active = app.engine.IsActive();
+        if (!app.hooks_ready) {
+            ImGui::TextColored(
+                COLOR_RED,
+                "Hotkeys offline (run as admin or check security)"
+            );
+        } else if (active) {
+            ImGui::TextColored(COLOR_GREEN, "Status: ACTIVE");
+        } else {
+            ImGui::TextColored(COLOR_TEXT_MUTED, "Status: IDLE");
+        }
     }
 
     ImGui::End();
@@ -2156,9 +2392,9 @@ bool RenderOneFrame(AppState& app) noexcept {
     ImGui::Render();
 
     constexpr float clear_color[4]{
-        11.0f / 255.0f,
-        12.0f / 255.0f,
-        14.0f / 255.0f,
+        240.0f / 255.0f,
+        240.0f / 255.0f,
+        240.0f / 255.0f,
         1.0f
     };
 
@@ -2224,7 +2460,6 @@ void RunMessageLoop(AppState& app) {
             break;
         }
 
-        // Minimized or hidden -> block until a message arrives. 0% CPU.
         if (IsIconic(app.hwnd) ||
             !IsWindowVisible(app.hwnd)) {
             WaitMessage();
@@ -2301,7 +2536,7 @@ int WINAPI wWinMain(
     using namespace autoclicker_app;
 
     SetProcessDpiAwarenessContext(
-       DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
     );
 
     AppState app;
