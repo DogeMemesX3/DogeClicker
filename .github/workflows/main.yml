@@ -1,117 +1,26 @@
-name: Windows Portable Build
+name: Build Windows x64
 
 on:
   push:
-    branches:
-      - main
-      - master
-    tags:
-      - "v*"
-
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Optional existing or new v* release tag (for example v1.0.0)"
-        required: false
-        type: string
-
-permissions:
-  contents: write
 
 jobs:
   build:
-    name: Build Windows x64
     runs-on: windows-latest
-
-    defaults:
-      run:
-        shell: pwsh
-        working-directory: DogeClicker
-
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Configure x64 Release build
-        run: |
-          $vsDevCmd = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find "Common7\Tools\VsDevCmd.bat" | Select-Object -First 1
-          if (-not $vsDevCmd) {
-            throw "Could not find VsDevCmd.bat"
-          }
-
-          cmd.exe /c "`"$vsDevCmd`" -arch=x64 -host_arch=x64 && cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"
+      - name: Configure
+        shell: cmd
+        run: cmake -S . -B build -G "Visual Studio 18 2026" -A x64
 
       - name: Build
-        run: |
-          cmake --build build --config Release --parallel
+        shell: cmd
+        run: cmake --build build --config Release --parallel
 
-      - name: Prepare portable ZIP
-        run: |
-          $ErrorActionPreference = "Stop"
-
-          $root = Join-Path $env:GITHUB_WORKSPACE "DogeClicker"
-          $buildDir = Join-Path $root "build"
-          $dist = Join-Path $root "dist"
-          $zip = Join-Path $root "PortableAutoClicker-windows-x64.zip"
-
-          $foundExe = Get-ChildItem -Path $buildDir -Filter "*.exe" -File -Recurse | Select-Object -First 1
-          if (-not $foundExe) {
-            throw "No .exe file was produced inside $buildDir"
-          }
-
-          if (Test-Path -LiteralPath $dist) {
-            Remove-Item -LiteralPath $dist -Recurse -Force
-          }
-
-          if (Test-Path -LiteralPath $zip) {
-            Remove-Item -LiteralPath $zip -Force
-          }
-
-          New-Item -ItemType Directory -Path $dist -Force | Out-Null
-          Copy-Item -LiteralPath $foundExe.FullName -Destination $dist
-
-          Compress-Archive `
-            -Path (Join-Path $dist $foundExe.Name) `
-            -DestinationPath $zip `
-            -CompressionLevel Optimal `
-            -Force
-
-          if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) {
-            throw "Portable ZIP creation failed."
-          }
-
-      - name: Upload portable ZIP artifact
+      - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
-          name: PortableAutoClicker-windows-x64
-          path: DogeClicker/PortableAutoClicker-windows-x64.zip
-          if-no-files-found: error
-          retention-days: 30
-
-  release:
-    name: Attach ZIP to GitHub Release
-    needs: build
-    runs-on: windows-latest
-    if: >-
-      startsWith(github.ref, 'refs/tags/v') ||
-      (
-        github.event_name == 'workflow_dispatch' &&
-        inputs.release_tag != ''
-      )
-
-    steps:
-      - name: Download portable ZIP artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: PortableAutoClicker-windows-x64
-          path: release-assets
-
-      - name: Attach portable ZIP to release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: >-
-            ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
-          target_commitish: ${{ github.sha }}
-          files: release-assets/PortableAutoClicker-windows-x64.zip
-          fail_on_unmatched_files: true
-          generate_release_notes: true
+          name: PortableAutoClicker
+          path: build/out/PortableAutoClicker.exe
+          
