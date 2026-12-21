@@ -39,12 +39,10 @@
 // -----------------------------------------------------------------------------
 // Forward declaration of the Win32 backend's WndProc handler.
 //
-// Newer ImGui versions intentionally comment this out of imgui_impl_win32.h
-// so the header doesn't have to include <windows.h>. The symbol IS still
-// defined (and exported via IMGUI_IMPL_API) in imgui_impl_win32.cpp, so we
-// re-declare it here at GLOBAL scope. Calls from inside namespace
-// autoclicker_app then resolve to this global declaration and link against
-// the real definition.
+// Newer ImGui versions intentionally comment this out of imgui_impl_win32.h.
+// The symbol is still defined and exported in imgui_impl_win32.cpp, so we
+// declare it at global scope. Calls from namespace autoclicker_app resolve
+// to this global declaration.
 // -----------------------------------------------------------------------------
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
@@ -95,8 +93,8 @@ constexpr ImVec4 MakeColor(
     return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a);
 }
 
-// NOTE: previously named COLOR_BACKGROUND, which collides with the
-// Windows macro COLOR_BACKGROUND (== 1) from winuser.h. Renamed.
+// Previously named COLOR_BACKGROUND, which collides with the Windows macro
+// COLOR_BACKGROUND (== 1) from winuser.h.
 constexpr ImVec4 COLOR_WINDOW_BG = MakeColor(11, 12, 14);
 constexpr ImVec4 COLOR_CARD = MakeColor(20, 22, 25);
 constexpr ImVec4 COLOR_CARD_HOVER = MakeColor(27, 30, 34);
@@ -2112,39 +2110,8 @@ bool InitializeRuntime(AppState& app) noexcept {
 }
 
 // -----------------------------------------------------------------------------
-// Rendering and event-driven idle detection
+// Rendering
 // -----------------------------------------------------------------------------
-
-bool IsCursorOverWindow(HWND hwnd) noexcept {
-    POINT cursor{};
-
-    if (!GetCursorPos(&cursor)) {
-        return false;
-    }
-
-    const HWND window_under_cursor = WindowFromPoint(cursor);
-
-    if (window_under_cursor == nullptr) {
-        return false;
-    }
-
-    const HWND root = GetAncestor(
-        window_under_cursor,
-        GA_ROOT
-    );
-
-    return root == hwnd;
-}
-
-bool IsWindowForeground(HWND hwnd) noexcept {
-    return GetForegroundWindow() == hwnd;
-}
-
-bool IsWindowOccluded() noexcept {
-    const HRESULT result = g_graphics.TestVisibility();
-
-    return result == DXGI_STATUS_OCCLUDED;
-}
 
 bool RenderOneFrame(AppState& app) noexcept {
     if (g_graphics.context == nullptr ||
@@ -2251,22 +2218,11 @@ void RunMessageLoop(AppState& app) {
             continue;
         }
 
-        if (IsWindowOccluded()) {
-            WaitMessage();
-            continue;
-        }
-
-        const bool foreground =
-            IsWindowForeground(app.hwnd);
-
-        const bool hovered =
-            IsCursorOverWindow(app.hwnd);
-
-        if (!foreground && !hovered) {
-            WaitMessage();
-            continue;
-        }
-
+        // Always render the first frame immediately. Do not gate rendering on
+        // DXGI occlusion or foreground/hover checks before the first present:
+        // Present(0, DXGI_PRESENT_TEST) on a never-presented swap chain can
+        // report occluded, and WaitMessage() would then block forever before
+        // anything is ever drawn (window appears invisible).
         if (!RenderOneFrame(app)) {
             MessageBoxW(
                 app.hwnd,
@@ -2383,8 +2339,14 @@ int WINAPI wWinMain(
         return 1;
     }
 
+    if (show_command == SW_HIDE) {
+        show_command = SW_SHOWNORMAL;
+    }
+
     ShowWindow(app.hwnd, show_command);
     UpdateWindow(app.hwnd);
+    SetForegroundWindow(app.hwnd);
+    SetFocus(app.hwnd);
 
     RunMessageLoop(app);
 
