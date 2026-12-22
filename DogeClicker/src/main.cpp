@@ -1229,7 +1229,7 @@ void DrawWindowHeader(AppState& app) {
     );
     ImGui::TextColored(COLOR_GREEN, "///");
     ImGui::SameLine(0.0f, 6.0f * dpi);
-    ImGui::TextColored(COLOR_TEXT, "PORTABLE CLICKER");
+    ImGui::TextColored(COLOR_TEXT, "DogeClicker");
 
     // Status badge next to title
     const bool active = app.engine.IsActive();
@@ -1594,14 +1594,6 @@ void DrawMainWindow(AppState& app) {
                 profile.target_mouse_button = MouseButton::Left;
                 engine_changed = true;
             }
-
-            ImGui::SetCursorScreenPos(
-                ImVec2(
-                    card.content.x + 24.0f * dpi,
-                    mouse_cy + 8.0f * dpi
-                )
-            );
-            ImGui::TextDisabled("LButton");
         }
 
         // Right: Right mouse radio
@@ -1620,14 +1612,6 @@ void DrawMainWindow(AppState& app) {
                 profile.target_mouse_button = MouseButton::Right;
                 engine_changed = true;
             }
-
-            ImGui::SetCursorScreenPos(
-                ImVec2(
-                    card.max.x - 142.0f * dpi,
-                    mouse_cy + 8.0f * dpi
-                )
-            );
-            ImGui::TextDisabled("RButton");
         }
 
         // Center mouse graphic
