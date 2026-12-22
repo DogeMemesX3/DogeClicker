@@ -81,7 +81,7 @@ struct ClickProfile {
     double target_cps{12.0};
     double cps_variance{0.0};
     double click_duty_cycle{50.0};
-    double min_hold_floor_ms{4.0};
+    double min_hold_floor_ms{0.0};
 
     MouseButton target_mouse_button{MouseButton::Left};
 
@@ -337,21 +337,21 @@ inline void SanitizeProfile(ClickProfile& profile) noexcept {
         100.0
     );
 
-    // Click duty cycle.
+    // Click duty cycle: allow 0% through 95% (matches engine/UI).
     profile.click_duty_cycle = std::clamp(
         std::isfinite(profile.click_duty_cycle)
             ? profile.click_duty_cycle
             : 50.0,
-        5.0,
+        0.0,
         95.0
     );
 
-    // Minimum hold-time floor.
+    // Minimum hold-time floor: allow 0 ms through 40 ms (matches engine/UI).
     profile.min_hold_floor_ms = std::clamp(
         std::isfinite(profile.min_hold_floor_ms)
             ? profile.min_hold_floor_ms
-            : 4.0,
-        0.5,
+            : 0.0,
+        0.0,
         40.0
     );
 
@@ -526,21 +526,21 @@ inline AppConfig MakeDefaultConfig() {
     default_profile.target_cps = 12.0;
     default_profile.cps_variance = 0.0;
     default_profile.click_duty_cycle = 50.0;
-    default_profile.min_hold_floor_ms = 4.0;
+    default_profile.min_hold_floor_ms = 0.0;
 
     ClickProfile bridge_profile{};
     bridge_profile.name = "BedWars Bridge";
     bridge_profile.target_cps = 15.0;
     bridge_profile.cps_variance = 0.0;
     bridge_profile.click_duty_cycle = 50.0;
-    bridge_profile.min_hold_floor_ms = 4.0;
+    bridge_profile.min_hold_floor_ms = 0.0;
 
     ClickProfile pvp_profile{};
     pvp_profile.name = "PvP Hit-Reg";
     pvp_profile.target_cps = 12.0;
     pvp_profile.cps_variance = 0.0;
     pvp_profile.click_duty_cycle = 50.0;
-    pvp_profile.min_hold_floor_ms = 4.0;
+    pvp_profile.min_hold_floor_ms = 0.0;
 
     config.profiles.reserve(3);
 
