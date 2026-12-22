@@ -242,7 +242,9 @@ private:
             return (std::numeric_limits<LONGLONG>::max)();
         }
 
-        return static_cast<LONGLONG>(ticks);
+        // Round to the nearest tick instead of truncating to reduce
+        // cumulative timing bias.
+        return static_cast<LONGLONG>(ticks + 0.5L);
     }
 
     bool WaitUntil(
@@ -384,8 +386,12 @@ private:
             return;
         }
 
+        LARGE_INTEGER next_cycle_start{};
+        bool has_schedule = false;
+
         while (running_.load(std::memory_order_acquire)) {
             if (!active_.load(std::memory_order_acquire)) {
+                has_schedule = false;
                 Sleep(1);
                 continue;
             }
@@ -441,24 +447,50 @@ private:
             const LONGLONG hold_ticks =
                 MicrosecondsToTicks(hold_us, frequency.QuadPart);
 
-            LARGE_INTEGER cycle_start{};
+            LARGE_INTEGER now{};
 
-            if (!QueryPerformanceCounter(&cycle_start)) {
+            if (!QueryPerformanceCounter(&now)) {
                 Sleep(1);
                 continue;
             }
 
-            const LONGLONG hold_deadline =
-                cycle_start.QuadPart + hold_ticks;
+            // Initialize or resync the schedule if we just became active or
+            // have fallen more than one full period behind.
+            if (!has_schedule ||
+                now.QuadPart > next_cycle_start.QuadPart + period_ticks) {
+                next_cycle_start = now;
+                has_schedule = true;
+            }
+
+            const LARGE_INTEGER cycle_start = next_cycle_start;
+            next_cycle_start.QuadPart += period_ticks;
 
             const LONGLONG cycle_deadline =
                 cycle_start.QuadPart + period_ticks;
+
+            // If the scheduled start is still in the future, wait for it.
+            if (cycle_start.QuadPart > now.QuadPart) {
+                if (!WaitUntil(cycle_start.QuadPart, frequency.QuadPart)) {
+                    ReleaseMouseButton();
+                    continue;
+                }
+            }
 
             if (!InjectMouseButton(true)) {
                 ReleaseMouseButton();
                 WaitUntil(cycle_deadline, frequency.QuadPart);
                 continue;
             }
+
+            // Measure hold duration from the actual down event so duty cycle
+            // stays accurate even if the down injection was slightly delayed.
+            LARGE_INTEGER down_time{};
+            if (!QueryPerformanceCounter(&down_time)) {
+                down_time = cycle_start;
+            }
+
+            const LONGLONG hold_deadline =
+                down_time.QuadPart + hold_ticks;
 
             if (!WaitUntil(hold_deadline, frequency.QuadPart)) {
                 ReleaseMouseButton();
