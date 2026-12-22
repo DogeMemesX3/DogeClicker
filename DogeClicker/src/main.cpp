@@ -858,13 +858,7 @@ void BuildFontAtlas(float dpi_scale) {
     }
 
     io.FontDefault = selected_font;
-
-    if (io.Fonts->Build()) {
-        // Free the TTF input data (~1.5-2 MB for segoeui.ttf) now that the
-        // glyphs have been rasterized into the atlas. Rendering only needs
-        // the built font/glyph data and texture.
-        io.Fonts->ClearInputData();
-    }
+    io.Fonts->Build();
 }
 
 bool InitializeImGui(AppState& app) {
@@ -894,9 +888,15 @@ bool InitializeImGui(AppState& app) {
         return false;
     }
 
-    // ImGui_ImplDX11_Init() calls CreateDeviceObjects(), which uploads the
-    // font atlas to the GPU. Now free the CPU-side RGBA32/Alpha8 copy.
+    // ImGui_ImplDX11_Init() does not upload the font atlas immediately;
+    // create device objects first so the GPU texture is built from valid
+    // TexPixels data.
+    ImGui_ImplDX11_CreateDeviceObjects();
+
+    // Now the GPU texture exists. Free CPU copies of the font atlas and the
+    // raw TTF input data. (Freed BEFORE upload this caused garbled text.)
     io.Fonts->ClearTexData();
+    io.Fonts->ClearInputData();
 
     return true;
 }
@@ -915,8 +915,10 @@ void RebuildDpiResources(AppState& app) {
 
     ImGui_ImplDX11_CreateDeviceObjects();
 
-    // Re-uploaded to GPU; drop CPU copy again.
-    ImGui::GetIO().Fonts->ClearTexData();
+    // Re-uploaded to GPU; drop CPU copies and raw TTF input again.
+    ImGuiIO& io = ImGui::GetIO();
+    io.Fonts->ClearTexData();
+    io.Fonts->ClearInputData();
 }
 
 // -----------------------------------------------------------------------------
