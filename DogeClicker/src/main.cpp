@@ -858,7 +858,13 @@ void BuildFontAtlas(float dpi_scale) {
     }
 
     io.FontDefault = selected_font;
-    io.Fonts->Build();
+
+    if (io.Fonts->Build()) {
+        // Free the TTF input data (~1.5-2 MB for segoeui.ttf) now that the
+        // glyphs have been rasterized into the atlas. Rendering only needs
+        // the built font/glyph data and texture.
+        io.Fonts->ClearInputData();
+    }
 }
 
 bool InitializeImGui(AppState& app) {
@@ -888,8 +894,8 @@ bool InitializeImGui(AppState& app) {
         return false;
     }
 
-    // Free the CPU-side RGBA32/Alpha8 font atlas copy after it has been
-    // uploaded to the GPU. Saves ~1-2 MB RAM.
+    // ImGui_ImplDX11_Init() calls CreateDeviceObjects(), which uploads the
+    // font atlas to the GPU. Now free the CPU-side RGBA32/Alpha8 copy.
     io.Fonts->ClearTexData();
 
     return true;
