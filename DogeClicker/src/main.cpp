@@ -75,8 +75,8 @@ constexpr float HEADER_HEIGHT = 38.0f;
 constexpr double MIN_VARIANCE_CPS = 0.0;
 constexpr double MAX_VARIANCE_CPS = 10.0;
 
-// Render pacing (ms).
-constexpr ULONGLONG ACTIVE_FRAME_INTERVAL_MS = 16;  // ~60 FPS max when interacting
+// Render pacing (ms). UI-only; does NOT affect ClickEngine timing.
+constexpr ULONGLONG ACTIVE_FRAME_INTERVAL_MS = 33;  // ~30 FPS max when interacting
 constexpr ULONGLONG BUSY_FRAME_INTERVAL_MS = 100;   // 10 FPS when clicking in background
 constexpr ULONGLONG IDLE_FRAME_INTERVAL_MS = 500;   // 2 FPS when idle visible
 
@@ -123,7 +123,9 @@ struct GraphicsState {
 
     bool Initialize(HWND hwnd) noexcept {
         DXGI_SWAP_CHAIN_DESC swap_desc{};
-        swap_desc.BufferCount = 2;
+        // Single backbuffer with DXGI_SWAP_EFFECT_DISCARD (BitBlt model) saves
+        // one full-size backbuffer in RAM vs BufferCount = 2.
+        swap_desc.BufferCount = 1;
         swap_desc.BufferDesc.Width = 0;
         swap_desc.BufferDesc.Height = 0;
         swap_desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -321,6 +323,11 @@ struct AppState {
 
     std::array<char, 96> new_profile_name{};
 
+    // Cached binding names so DrawMainWindow does zero heap allocations and
+    // zero Win32 key-name queries per frame.
+    std::string cached_trigger_name;
+    std::string cached_panic_name;
+
     std::string notice;
     std::string load_error;
     std::string save_error;
@@ -358,6 +365,8 @@ struct AppState {
 
         return config.profiles[index];
     }
+
+    void RefreshBindingLabels();
 
     void InitializeConfig() {
         if (!config_store.Load(config, &load_error)) {
@@ -405,6 +414,7 @@ struct AppState {
         }
 
         config.selected_profile = CurrentProfile().name;
+        RefreshBindingLabels();
     }
 
     static bool EqualsIgnoreCase(
@@ -466,6 +476,7 @@ struct AppState {
 
     void ApplyHookSettings() noexcept {
         hooks.UpdateSettings(CurrentProfile());
+        RefreshBindingLabels();
     }
 
     void ApplyAllSettings() noexcept {
@@ -717,6 +728,12 @@ std::string TriggerBindingName(const TriggerBinding& binding) {
     return KeyboardKeyName(binding.code);
 }
 
+void AppState::RefreshBindingLabels() {
+    const ClickProfile& profile = CurrentProfile();
+    cached_trigger_name = TriggerBindingName(profile.trigger);
+    cached_panic_name = KeyboardKeyName(profile.panic_key);
+}
+
 // -----------------------------------------------------------------------------
 // ImGui style and font setup (clean black & green theme)
 // -----------------------------------------------------------------------------
@@ -823,9 +840,11 @@ void BuildFontAtlas(float dpi_scale) {
         ) &&
         !filesystem_error) {
         ImFontConfig font_config{};
+        // 2x1 oversampling + PixelSnapH keeps horizontal text crisp while
+        // using half the atlas memory of 2x2.
         font_config.OversampleH = 2;
-        font_config.OversampleV = 2;
-        font_config.PixelSnapH = false;
+        font_config.OversampleV = 1;
+        font_config.PixelSnapH = true;
 
         selected_font = io.Fonts->AddFontFromFileTTF(
             SEGOE_UI_NARROW,
@@ -869,6 +888,10 @@ bool InitializeImGui(AppState& app) {
         return false;
     }
 
+    // Free the CPU-side RGBA32/Alpha8 font atlas copy after it has been
+    // uploaded to the GPU. Saves ~1-2 MB RAM.
+    io.Fonts->ClearTexData();
+
     return true;
 }
 
@@ -885,6 +908,9 @@ void RebuildDpiResources(AppState& app) {
     BuildFontAtlas(app.dpi_scale);
 
     ImGui_ImplDX11_CreateDeviceObjects();
+
+    // Re-uploaded to GPU; drop CPU copy again.
+    ImGui::GetIO().Fonts->ClearTexData();
 }
 
 // -----------------------------------------------------------------------------
@@ -1186,7 +1212,7 @@ void DrawMouseSelector(
 }
 
 // -----------------------------------------------------------------------------
-// Window header (clean dark title bar with green accent + status pill)
+// Window header (clean dark bar with status pill only; no title text)
 // -----------------------------------------------------------------------------
 
 void DrawWindowHeader(AppState& app) {
@@ -1220,29 +1246,17 @@ void DrawWindowHeader(AppState& app) {
         1.0f
     );
 
-    // Title
-    ImGui::SetCursorScreenPos(
-        ImVec2(
-            window_position.x + 14.0f * dpi,
-            window_position.y + 9.0f * dpi
-        )
-    );
-    ImGui::TextColored(COLOR_GREEN, "///");
-    ImGui::SameLine(0.0f, 6.0f * dpi);
-    ImGui::TextColored(COLOR_TEXT, "DogeClicker");
-
-    // Status badge next to title
+    // Status pill on left (no title text).
     const bool active = app.engine.IsActive();
     const char* status_label = active ? "ACTIVE" : "IDLE";
 
-    ImVec2 badge_pos = ImGui::GetCursorScreenPos();
-    badge_pos.x += 10.0f * dpi;
-    badge_pos.y = window_position.y + 8.0f * dpi;
-
-    const ImVec2 badge_min = badge_pos;
+    const ImVec2 badge_min(
+        window_position.x + 12.0f * dpi,
+        window_position.y + 8.0f * dpi
+    );
     const ImVec2 badge_max(
-        badge_pos.x + 78.0f * dpi,
-        badge_pos.y + 22.0f * dpi
+        badge_min.x + 78.0f * dpi,
+        badge_min.y + 22.0f * dpi
     );
 
     const ImU32 badge_bg = active
@@ -1280,8 +1294,8 @@ void DrawWindowHeader(AppState& app) {
         status_label
     );
 
-    // Drag area
-    const float drag_left = 245.0f * dpi;
+    // Drag area from right of badge to min/close buttons.
+    const float drag_left = 100.0f * dpi;
     const float buttons_width = 76.0f * dpi;
     const float drag_width =
         (std::max)(
@@ -1439,16 +1453,28 @@ void DrawMainWindow(AppState& app) {
         const bool capturing_trigger =
             app.capture_target == CaptureTarget::Trigger;
 
-        std::string key_box_text = capturing_trigger
-            ? "PRESS A KEY..."
-            : TriggerBindingName(profile.trigger);
+        char key_box_text[64]{};
+        if (capturing_trigger) {
+            std::snprintf(
+                key_box_text,
+                sizeof(key_box_text),
+                "PRESS A KEY..."
+            );
+        } else {
+            std::snprintf(
+                key_box_text,
+                sizeof(key_box_text),
+                "%s",
+                app.cached_trigger_name.c_str()
+            );
+        }
 
         ImGui::PushStyleColor(ImGuiCol_Button, COLOR_FRAME_BG);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, COLOR_FRAME_HOV);
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, COLOR_FRAME_ACT);
 
         if (ImGui::Button(
-                key_box_text.c_str(),
+                key_box_text,
                 ImVec2(key_box_w, 28.0f * dpi)
             )) {
             app.capture_target = CaptureTarget::Trigger;
@@ -1509,9 +1535,21 @@ void DrawMainWindow(AppState& app) {
         const bool capturing_panic =
             app.capture_target == CaptureTarget::PanicKey;
 
-        const std::string panic_label = capturing_panic
-            ? "PRESS KEY..."
-            : "Panic Key: " + KeyboardKeyName(profile.panic_key);
+        char panic_label[80]{};
+        if (capturing_panic) {
+            std::snprintf(
+                panic_label,
+                sizeof(panic_label),
+                "PRESS KEY..."
+            );
+        } else {
+            std::snprintf(
+                panic_label,
+                sizeof(panic_label),
+                "Panic Key: %s",
+                app.cached_panic_name.c_str()
+            );
+        }
 
         ImGui::SetCursorScreenPos(
             ImVec2(select_x, row2_y - 2.0f * dpi)
@@ -1522,7 +1560,7 @@ void DrawMainWindow(AppState& app) {
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, MakeColor(55, 68, 78));
 
         if (ImGui::Button(
-                panic_label.c_str(),
+                panic_label,
                 ImVec2(select_w, 28.0f * dpi)
             )) {
             if (capturing_panic) {
@@ -2006,7 +2044,7 @@ void DrawMainWindow(AppState& app) {
             }
         }
 
-        // Row 3: Notice / status line comfortably inside card
+        // Row 3: Only show notice if non-empty; otherwise quiet hint.
         ImGui::SetCursorScreenPos(
             ImVec2(card.content.x, card.content.y + 68.0f * dpi)
         );
