@@ -48,6 +48,10 @@ public:
             return true;
         }
 
+        if (wake_event_ == nullptr) {
+            wake_event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        }
+
         try {
             running_.store(true, std::memory_order_release);
             worker_ = std::thread(&ClickEngine::WorkerMain, this);
@@ -64,11 +68,20 @@ public:
         running_.store(false, std::memory_order_release);
         SetActive(false);
 
+        if (wake_event_ != nullptr) {
+            SetEvent(wake_event_);
+        }
+
         if (worker_.joinable()) {
             try {
                 worker_.join();
             } catch (...) {
             }
+        }
+
+        if (wake_event_ != nullptr) {
+            CloseHandle(wake_event_);
+            wake_event_ = nullptr;
         }
 
         ReleaseMouseButton();
@@ -156,6 +169,10 @@ private:
             }
 
             ReleaseMouseButton();
+        }
+
+        if (wake_event_ != nullptr) {
+            SetEvent(wake_event_);
         }
     }
 
@@ -392,7 +409,14 @@ private:
         while (running_.load(std::memory_order_acquire)) {
             if (!active_.load(std::memory_order_acquire)) {
                 has_schedule = false;
-                Sleep(1);
+
+                // Block until activated or shutdown instead of polling Sleep(1).
+                // ~0% CPU when idle; SetActive() signals wake_event_.
+                if (wake_event_ != nullptr) {
+                    WaitForSingleObject(wake_event_, 100);
+                } else {
+                    Sleep(1);
+                }
                 continue;
             }
 
@@ -531,6 +555,7 @@ private:
 
     std::mutex lifecycle_mutex_;
     std::thread worker_;
+    HANDLE wake_event_{nullptr};
 };
 
 } // namespace autoclicker
