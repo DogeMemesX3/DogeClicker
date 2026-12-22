@@ -1365,7 +1365,6 @@ void DrawWindowHeader(AppState& app) {
         PostMessageW(app.hwnd, WM_CLOSE, 0, 0);
     }
 
-    // Exactly 5 pushed colors, 5 popped
     ImGui::PopStyleColor(5);
     ImGui::PopStyleVar();
 }
@@ -1559,7 +1558,9 @@ void DrawMainWindow(AppState& app) {
         {
             const char* mid_label = "Middle Mouse Button (Scroll Wheel)";
             const float text_w = ImGui::CalcTextSize(mid_label).x;
-            const float radio_w = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x;
+            const float radio_w =
+                ImGui::GetFrameHeight() +
+                ImGui::GetStyle().ItemInnerSpacing.x;
 
             ImGui::SetCursorScreenPos(
                 ImVec2(
