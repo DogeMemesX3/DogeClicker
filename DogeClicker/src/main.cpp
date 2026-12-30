@@ -13,14 +13,12 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <cctype>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
-#include <memory>
 #include <string>
 #include <thread>
 #include <utility>
@@ -68,9 +66,6 @@ constexpr float BASE_WINDOW_HEIGHT = 580.0f;
 
 constexpr float BASE_FONT_SIZE = 16.0f;
 constexpr float HEADER_HEIGHT = 38.0f;
-
-constexpr double MIN_VARIANCE_CPS = 0.0;
-constexpr double MAX_VARIANCE_CPS = 10.0;
 
 // Render pacing (ms). UI-only; does NOT affect ClickEngine timing.
 constexpr ULONGLONG ACTIVE_FRAME_INTERVAL_MS = 33;
@@ -245,14 +240,6 @@ struct GraphicsState {
         return CreateRenderTarget();
     }
 
-    HRESULT TestVisibility() noexcept {
-        if (swap_chain == nullptr) {
-            return E_FAIL;
-        }
-
-        return swap_chain->Present(0, DXGI_PRESENT_TEST);
-    }
-
     void ReleaseAll() noexcept {
         ReleaseRenderTarget();
 
@@ -306,7 +293,6 @@ struct AppState {
 
     bool dpi_changed{false};
     bool shutdown_done{false};
-    bool engine_started{false};
     bool hooks_ready{false};
 
     bool dragging_window{false};
@@ -361,7 +347,7 @@ struct AppState {
 
     void InitializeConfig() {
         if (!config_store.Load(config, &load_error)) {
-            notice = "Configuration could not be loaded: " + load_error;
+            notice = "Load failed";
         }
 
         if (config.profiles.empty()) {
@@ -473,11 +459,11 @@ struct AppState {
         save_error.clear();
 
         if (!config_store.Save(config, &save_error)) {
-            notice = "Save failed: " + save_error;
+            notice = "Save failed";
             return false;
         }
 
-        notice = "Saved config.ini beside the executable.";
+        notice = "Saved";
         return true;
     }
 
@@ -768,8 +754,6 @@ void BuildFontAtlas(float dpi_scale) {
 
     ImFont* selected_font = nullptr;
 
-    // Try Segoe UI Semibold first (slightly chunkier weight, easier to read
-    // than regular Segoe UI), then regular Segoe UI, then ImGui default.
     constexpr wchar_t SEMIBOLD_WIDE[] =
         L"C:\\Windows\\Fonts\\seguisb.ttf";
     constexpr char SEMIBOLD_NARROW[] =
@@ -881,8 +865,7 @@ void ProcessPendingCapture(AppState& app) {
 
         app.ApplyHookSettings();
 
-        app.notice =
-            "Activation key bound to " + TriggerBindingName(captured) + ".";
+        app.notice = "Bound: " + TriggerBindingName(captured);
 
         app.capture_target = CaptureTarget::None;
         return;
@@ -890,8 +873,7 @@ void ProcessPendingCapture(AppState& app) {
 
     if (app.capture_target == CaptureTarget::PanicKey) {
         if (captured.type != TriggerType::Keyboard) {
-            app.notice =
-                "Panic key must be a keyboard key. Select again.";
+            app.notice = "Panic key must be a key";
 
             app.capture_target = CaptureTarget::None;
             return;
@@ -903,10 +885,7 @@ void ProcessPendingCapture(AppState& app) {
 
         app.ApplyHookSettings();
 
-        app.notice =
-            "Panic key bound to " +
-            KeyboardKeyName(captured.code) +
-            ".";
+        app.notice = "Panic: " + KeyboardKeyName(captured.code);
 
         app.capture_target = CaptureTarget::None;
         return;
@@ -1219,7 +1198,7 @@ void DrawWindowHeader(AppState& app) {
         window_position.y + 8.0f * dpi
     );
     const ImVec2 badge_max(
-        badge_min.x + 90.0f * dpi,
+        badge_min.x + 100.0f * dpi,
         badge_min.y + 22.0f * dpi
     );
 
@@ -1250,7 +1229,7 @@ void DrawWindowHeader(AppState& app) {
         status_label
     );
 
-    const float drag_left = 115.0f * dpi;
+    const float drag_left = 125.0f * dpi;
     const float buttons_width = 76.0f * dpi;
     const float drag_width =
         (std::max)(
@@ -2105,15 +2084,12 @@ bool InitializeRuntime(AppState& app) noexcept {
         return false;
     }
 
-    app.engine_started = true;
-
     app.ApplyEngineSettings();
 
     app.hooks_ready = app.hooks.Start(app.CurrentProfile());
 
     if (!app.hooks_ready) {
-        app.notice =
-            "Warning: low-level input hooks could not be installed.";
+        app.notice = "Hooks offline";
     }
 
     return true;
