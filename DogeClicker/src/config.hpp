@@ -92,8 +92,6 @@ struct ClickProfile {
     bool block_original_input{false};
 
     int panic_key{VK_F8};
-
-    bool always_on_top{false};
 };
 
 struct AppConfig {
@@ -528,26 +526,7 @@ inline AppConfig MakeDefaultConfig() {
     default_profile.click_duty_cycle = 50.0;
     default_profile.min_hold_floor_ms = 0.0;
 
-    ClickProfile bridge_profile{};
-    bridge_profile.name = "BedWars Bridge";
-    bridge_profile.target_cps = 15.0;
-    bridge_profile.cps_variance = 0.0;
-    bridge_profile.click_duty_cycle = 50.0;
-    bridge_profile.min_hold_floor_ms = 0.0;
-
-    ClickProfile pvp_profile{};
-    pvp_profile.name = "PvP Hit-Reg";
-    pvp_profile.target_cps = 12.0;
-    pvp_profile.cps_variance = 0.0;
-    pvp_profile.click_duty_cycle = 50.0;
-    pvp_profile.min_hold_floor_ms = 0.0;
-
-    config.profiles.reserve(3);
-
     config.profiles.push_back(std::move(default_profile));
-    config.profiles.push_back(std::move(bridge_profile));
-    config.profiles.push_back(std::move(pvp_profile));
-
     config.selected_profile = "Default";
 
     return config;
@@ -927,16 +906,6 @@ public:
                         profile.panic_key = int_value;
                     }
                 }
-
-                // Always-on-top preference.
-                else if (key == "alwaysontop") {
-                    if (config_detail::ParseBool(
-                            value,
-                            bool_value
-                        )) {
-                        profile.always_on_top = bool_value;
-                    }
-                }
             }
 
             if (input.bad()) {
@@ -1155,14 +1124,6 @@ public:
 
                 output << "PanicKey="
                        << profile.panic_key
-                       << "\n";
-
-                output << "AlwaysOnTop="
-                       << (
-                            profile.always_on_top
-                                ? "true"
-                                : "false"
-                        )
                        << "\n\n";
             }
 
