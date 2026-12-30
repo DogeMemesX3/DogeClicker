@@ -64,9 +64,9 @@ constexpr wchar_t WINDOW_CLASS_NAME[] = L"PortableAutoClickerWindow";
 constexpr wchar_t WINDOW_TITLE[] = L"Portable AutoClicker";
 
 constexpr float BASE_WINDOW_WIDTH = 524.0f;
-constexpr float BASE_WINDOW_HEIGHT = 710.0f;
+constexpr float BASE_WINDOW_HEIGHT = 580.0f;
 
-constexpr float BASE_FONT_SIZE = 15.5f;
+constexpr float BASE_FONT_SIZE = 16.0f;
 constexpr float HEADER_HEIGHT = 38.0f;
 
 constexpr double MIN_VARIANCE_CPS = 0.0;
@@ -315,8 +315,6 @@ struct AppState {
     int drag_offset_y{0};
 
     CaptureTarget capture_target{CaptureTarget::None};
-
-    std::array<char, 96> new_profile_name{};
 
     std::string cached_trigger_name;
     std::string cached_panic_name;
@@ -817,30 +815,39 @@ void BuildFontAtlas(float dpi_scale) {
 
     ImFont* selected_font = nullptr;
 
-    constexpr wchar_t SEGOE_UI_WIDE[] =
+    // Try Segoe UI Semibold first (slightly chunkier weight, easier to read
+    // than regular Segoe UI), then regular Segoe UI, then ImGui default.
+    constexpr wchar_t SEMIBOLD_WIDE[] =
+        L"C:\\Windows\\Fonts\\seguisb.ttf";
+    constexpr char SEMIBOLD_NARROW[] =
+        "C:\\Windows\\Fonts\\seguisb.ttf";
+
+    constexpr wchar_t REGULAR_WIDE[] =
         L"C:\\Windows\\Fonts\\segoeui.ttf";
-    constexpr char SEGOE_UI_NARROW[] =
+    constexpr char REGULAR_NARROW[] =
         "C:\\Windows\\Fonts\\segoeui.ttf";
 
-    std::error_code filesystem_error;
-
-    if (std::filesystem::is_regular_file(
-            SEGOE_UI_WIDE,
-            filesystem_error
-        ) &&
-        !filesystem_error) {
+    auto try_load = [&](const wchar_t* wide_path,
+                        const char* narrow_path) -> ImFont* {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(wide_path, ec) || ec) {
+            return nullptr;
+        }
         ImFontConfig font_config{};
         font_config.OversampleH = 2;
         font_config.OversampleV = 1;
         font_config.PixelSnapH = true;
-
-        selected_font = io.Fonts->AddFontFromFileTTF(
-            SEGOE_UI_NARROW,
+        return io.Fonts->AddFontFromFileTTF(
+            narrow_path,
             font_size,
             &font_config
         );
-    }
+    };
 
+    selected_font = try_load(SEMIBOLD_WIDE, SEMIBOLD_NARROW);
+    if (selected_font == nullptr) {
+        selected_font = try_load(REGULAR_WIDE, REGULAR_NARROW);
+    }
     if (selected_font == nullptr) {
         selected_font = io.Fonts->AddFontDefault();
     }
@@ -1195,7 +1202,7 @@ void DrawMouseSelector(
 }
 
 // -----------------------------------------------------------------------------
-// Window header (status pill only; no title text)
+// Window header (status pill only; OFFLINE state added)
 // -----------------------------------------------------------------------------
 
 void DrawWindowHeader(AppState& app) {
@@ -1230,25 +1237,43 @@ void DrawWindowHeader(AppState& app) {
     );
 
     const bool active = app.engine.IsActive();
-    const char* status_label = active ? "ACTIVE" : "IDLE";
+    const bool hooks_offline = !app.hooks_ready;
+
+    const char* status_label = hooks_offline
+        ? "OFFLINE"
+        : (active ? "ACTIVE" : "IDLE");
+
+    ImVec4 badge_bg_color;
+    ImVec4 dot_color;
+    ImVec4 text_color;
+
+    if (hooks_offline) {
+        badge_bg_color = MakeColor(60, 22, 22);
+        dot_color = COLOR_RED;
+        text_color = COLOR_RED;
+    } else if (active) {
+        badge_bg_color = MakeColor(22, 60, 20);
+        dot_color = COLOR_GREEN;
+        text_color = COLOR_GREEN;
+    } else {
+        badge_bg_color = MakeColor(32, 36, 42);
+        dot_color = COLOR_TEXT_MUTED;
+        text_color = COLOR_TEXT_MUTED;
+    }
 
     const ImVec2 badge_min(
         window_position.x + 12.0f * dpi,
         window_position.y + 8.0f * dpi
     );
     const ImVec2 badge_max(
-        badge_min.x + 78.0f * dpi,
+        badge_min.x + 90.0f * dpi,
         badge_min.y + 22.0f * dpi
     );
-
-    const ImU32 badge_bg = active
-        ? ImGui::ColorConvertFloat4ToU32(MakeColor(22, 60, 20))
-        : ImGui::ColorConvertFloat4ToU32(MakeColor(32, 36, 42));
 
     draw_list->AddRectFilled(
         badge_min,
         badge_max,
-        badge_bg,
+        ImGui::ColorConvertFloat4ToU32(badge_bg_color),
         11.0f * dpi
     );
 
@@ -1260,9 +1285,7 @@ void DrawWindowHeader(AppState& app) {
     draw_list->AddCircleFilled(
         dot_pos,
         3.5f * dpi,
-        active
-            ? ImGui::ColorConvertFloat4ToU32(COLOR_GREEN)
-            : ImGui::ColorConvertFloat4ToU32(COLOR_TEXT_MUTED)
+        ImGui::ColorConvertFloat4ToU32(dot_color)
     );
 
     draw_list->AddText(
@@ -1270,13 +1293,11 @@ void DrawWindowHeader(AppState& app) {
             badge_min.x + 20.0f * dpi,
             badge_min.y + 3.0f * dpi
         ),
-        ImGui::ColorConvertFloat4ToU32(
-            active ? COLOR_GREEN : COLOR_TEXT_MUTED
-        ),
+        ImGui::ColorConvertFloat4ToU32(text_color),
         status_label
     );
 
-    const float drag_left = 100.0f * dpi;
+    const float drag_left = 115.0f * dpi;
     const float buttons_width = 76.0f * dpi;
     const float drag_width =
         (std::max)(
@@ -1416,10 +1437,6 @@ void DrawMainWindow(AppState& app) {
     {
         CardLayout card("ACTIVATION", card_width, 138.0f * dpi, dpi);
 
-        // When low-level input hooks could not be installed (security
-        // software, restricted account, etc.), the activation controls
-        // cannot function. Disable them so the user does not click SELECT
-        // and get stuck on "PRESS A KEY..." forever.
         const bool hooks_offline = !app.hooks_ready;
         if (hooks_offline) {
             ImGui::BeginDisabled();
@@ -1894,172 +1911,6 @@ void DrawMainWindow(AppState& app) {
         card.Advance(dpi);
     }
 
-    // =========================================================================
-    // CARD 4: PROFILES & OPTIONS
-    // =========================================================================
-    {
-        CardLayout card("PROFILES & OPTIONS", card_width, 118.0f * dpi, dpi);
-
-        const float combo_x = card.content.x + 76.0f * dpi;
-        const float combo_w = 186.0f * dpi;
-        const float save_x = combo_x + combo_w + 8.0f * dpi;
-        const float btn_w = 68.0f * dpi;
-        const float del_x = save_x + btn_w + 6.0f * dpi;
-
-        ImGui::SetCursorScreenPos(card.content);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Profile");
-
-        ImGui::SetCursorScreenPos(
-            ImVec2(combo_x, card.content.y - 2.0f * dpi)
-        );
-        ImGui::SetNextItemWidth(combo_w);
-
-        if (ImGui::BeginCombo(
-                "##profile_selector",
-                profile.name.c_str()
-            )) {
-            for (std::size_t i = 0; i < app.config.profiles.size(); ++i) {
-                const bool selected = i == app.selected_profile_index;
-
-                ImGui::PushID(static_cast<int>(i));
-
-                if (ImGui::Selectable(
-                        app.config.profiles[i].name.c_str(),
-                        selected
-                    )) {
-                    app.SelectProfile(i);
-                }
-
-                if (selected) {
-                    ImGui::SetItemDefaultFocus();
-                }
-
-                ImGui::PopID();
-            }
-
-            ImGui::EndCombo();
-        }
-
-        ImGui::SetCursorScreenPos(
-            ImVec2(save_x, card.content.y - 2.0f * dpi)
-        );
-        if (ImGui::Button("Save", ImVec2(btn_w, 28.0f * dpi))) {
-            app.SaveConfig();
-        }
-
-        ImGui::SetCursorScreenPos(
-            ImVec2(del_x, card.content.y - 2.0f * dpi)
-        );
-
-        const bool can_delete = app.config.profiles.size() > 1;
-        if (!can_delete) {
-            ImGui::BeginDisabled();
-        }
-
-        if (ImGui::Button("Delete", ImVec2(btn_w, 28.0f * dpi))) {
-            const std::string removed_name =
-                app.CurrentProfile().name;
-
-            app.config.profiles.erase(
-                app.config.profiles.begin() +
-                static_cast<std::ptrdiff_t>(
-                    app.selected_profile_index
-                )
-            );
-
-            if (app.selected_profile_index >= app.config.profiles.size()) {
-                app.selected_profile_index =
-                    app.config.profiles.size() - 1;
-            }
-
-            app.config.selected_profile = app.CurrentProfile().name;
-            app.ApplyAllSettings();
-            app.notice = "Deleted profile: " + removed_name;
-        }
-
-        if (!can_delete) {
-            ImGui::EndDisabled();
-        }
-
-        const float row2_y = card.content.y + 36.0f * dpi;
-
-        ImGui::SetCursorScreenPos(
-            ImVec2(card.content.x, row2_y)
-        );
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("New profile");
-
-        ImGui::SetCursorScreenPos(
-            ImVec2(combo_x, row2_y - 2.0f * dpi)
-        );
-        ImGui::SetNextItemWidth(combo_w);
-        ImGui::InputText(
-            "##new_profile_name",
-            app.new_profile_name.data(),
-            app.new_profile_name.size()
-        );
-
-        ImGui::SetCursorScreenPos(
-            ImVec2(save_x, row2_y - 2.0f * dpi)
-        );
-        if (ImGui::Button("Create", ImVec2(btn_w, 28.0f * dpi))) {
-            std::string requested_name =
-                app.new_profile_name.data();
-
-            requested_name = autoclicker::config_detail::
-                SanitizeProfileName(std::move(requested_name));
-
-            bool duplicate = false;
-
-            for (const ClickProfile& existing : app.config.profiles) {
-                if (AppState::EqualsIgnoreCase(
-                        existing.name,
-                        requested_name
-                    )) {
-                    duplicate = true;
-                    break;
-                }
-            }
-
-            if (duplicate) {
-                app.notice = "A profile with that name already exists.";
-            } else {
-                ClickProfile created = app.CurrentProfile();
-                created.name = requested_name;
-                app.config.profiles.push_back(std::move(created));
-                app.selected_profile_index =
-                    app.config.profiles.size() - 1;
-                app.config.selected_profile = requested_name;
-                app.new_profile_name.fill('\0');
-                app.ApplyAllSettings();
-                app.notice = "Created profile: " + requested_name;
-            }
-        }
-
-        {
-            bool always_on_top = profile.always_on_top;
-            ImGui::SetCursorScreenPos(
-                ImVec2(del_x + 4.0f * dpi, row2_y)
-            );
-            if (ImGui::Checkbox("Always on Top", &always_on_top)) {
-                profile.always_on_top = always_on_top;
-                app.ApplyAlwaysOnTop();
-            }
-        }
-
-        ImGui::SetCursorScreenPos(
-            ImVec2(card.content.x, card.content.y + 68.0f * dpi)
-        );
-        if (!app.notice.empty()) {
-            ImGui::TextColored(COLOR_GREEN, "%s", app.notice.c_str());
-        } else {
-            ImGui::TextDisabled("config.ini is saved beside the executable");
-        }
-
-        card.Advance(dpi);
-    }
-
     if (engine_changed) {
         app.ApplyEngineSettings();
     }
@@ -2073,6 +1924,19 @@ void DrawMainWindow(AppState& app) {
         const float btn_w = 102.0f * dpi;
         const float btn_h = 28.0f * dpi;
 
+        // Notice on left (only when non-empty).
+        if (!app.notice.empty()) {
+            ImGui::SetCursorPos(
+                ImVec2(margin_x, footer_y + 6.0f * dpi)
+            );
+            ImGui::TextColored(
+                COLOR_TEXT_MUTED,
+                "%s",
+                app.notice.c_str()
+            );
+        }
+
+        // SAVE + EXIT on right.
         ImGui::SetCursorPos(
             ImVec2(
                 io.DisplaySize.x - margin_x - btn_w * 2.0f - 8.0f * dpi,
@@ -2099,22 +1963,6 @@ void DrawMainWindow(AppState& app) {
         }
 
         ImGui::PopStyleColor(6);
-
-        ImGui::SetCursorPos(
-            ImVec2(margin_x, footer_y + 6.0f * dpi)
-        );
-
-        const bool active = app.engine.IsActive();
-        if (!app.hooks_ready) {
-            ImGui::TextColored(
-                COLOR_RED,
-                "Status: HOTKEYS OFFLINE"
-            );
-        } else if (active) {
-            ImGui::TextColored(COLOR_GREEN, "Status: ACTIVE");
-        } else {
-            ImGui::TextDisabled("Status: IDLE");
-        }
     }
 
     ImGui::End();
