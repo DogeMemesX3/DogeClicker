@@ -467,53 +467,6 @@ struct AppState {
         RefreshBindingLabels();
     }
 
-    void ApplyAllSettings() noexcept {
-        ApplyEngineSettings();
-        ApplyHookSettings();
-        ApplyAlwaysOnTop();
-    }
-
-    void ApplyAlwaysOnTop() noexcept {
-        if (hwnd == nullptr || !IsWindow(hwnd)) {
-            return;
-        }
-
-        const HWND insert_after =
-            CurrentProfile().always_on_top
-                ? HWND_TOPMOST
-                : HWND_NOTOPMOST;
-
-        SetWindowPos(
-            hwnd,
-            insert_after,
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE |
-            SWP_NOSIZE |
-            SWP_NOACTIVATE
-        );
-    }
-
-    void SelectProfile(std::size_t index) {
-        if (index >= config.profiles.size()) {
-            return;
-        }
-
-        if (index == selected_profile_index) {
-            return;
-        }
-
-        selected_profile_index = index;
-        config.selected_profile = CurrentProfile().name;
-
-        capture_target = CaptureTarget::None;
-        hooks.SetCaptureMode(false);
-
-        ApplyAllSettings();
-    }
-
     bool SaveConfig() noexcept {
         config.selected_profile = CurrentProfile().name;
 
@@ -2162,8 +2115,6 @@ bool InitializeRuntime(AppState& app) noexcept {
         app.notice =
             "Warning: low-level input hooks could not be installed.";
     }
-
-    app.ApplyAlwaysOnTop();
 
     return true;
 }
