@@ -96,12 +96,10 @@ public:
             ? std::clamp(profile.cps_variance, 0.0, 100.0)
             : 0.0;
 
-        // Allow 0% duty cycle through 95%.
         const double duty = std::isfinite(profile.click_duty_cycle)
             ? std::clamp(profile.click_duty_cycle, 0.0, 95.0)
             : 50.0;
 
-        // Allow 0 ms hold floor.
         const double hold_floor =
             std::isfinite(profile.min_hold_floor_ms)
                 ? std::clamp(profile.min_hold_floor_ms, 0.0, 40.0)
@@ -259,8 +257,6 @@ private:
             return (std::numeric_limits<LONGLONG>::max)();
         }
 
-        // Round to the nearest tick instead of truncating to reduce
-        // cumulative timing bias.
         return static_cast<LONGLONG>(ticks + 0.5L);
     }
 
@@ -394,6 +390,20 @@ private:
             THREAD_PRIORITY_HIGHEST
         );
 
+#ifdef PROCESS_POWER_THROTTLING_CURRENT_VERSION
+        PROCESS_POWER_THROTTLING_STATE power_throttling{};
+        power_throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+        power_throttling.ControlMask =
+            PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+        power_throttling.StateMask = 0;
+        SetProcessInformation(
+            GetCurrentProcess(),
+            ProcessPowerThrottling,
+            &power_throttling,
+            sizeof(power_throttling)
+        );
+#endif
+
         LARGE_INTEGER frequency{};
 
         if (!QueryPerformanceFrequency(&frequency) ||
@@ -410,8 +420,6 @@ private:
             if (!active_.load(std::memory_order_acquire)) {
                 has_schedule = false;
 
-                // Block until activated or shutdown instead of polling Sleep(1).
-                // ~0% CPU when idle; SetActive() signals wake_event_.
                 if (wake_event_ != nullptr) {
                     WaitForSingleObject(wake_event_, 100);
                 } else {
@@ -458,7 +466,6 @@ private:
 
             const double maximum_hold_us = period_us * 0.95;
 
-            // 0% duty cycle + 0 ms floor means 0 us hold.
             const double hold_us = std::clamp(
                 (std::max)(requested_hold_us, floor_hold_us),
                 0.0,
@@ -478,8 +485,6 @@ private:
                 continue;
             }
 
-            // Initialize or resync the schedule if we just became active or
-            // have fallen more than one full period behind.
             if (!has_schedule ||
                 now.QuadPart > next_cycle_start.QuadPart + period_ticks) {
                 next_cycle_start = now;
@@ -492,7 +497,6 @@ private:
             const LONGLONG cycle_deadline =
                 cycle_start.QuadPart + period_ticks;
 
-            // If the scheduled start is still in the future, wait for it.
             if (cycle_start.QuadPart > now.QuadPart) {
                 if (!WaitUntil(cycle_start.QuadPart, frequency.QuadPart)) {
                     ReleaseMouseButton();
@@ -506,8 +510,6 @@ private:
                 continue;
             }
 
-            // Measure hold duration from the actual down event so duty cycle
-            // stays accurate even if the down injection was slightly delayed.
             LARGE_INTEGER down_time{};
             if (!QueryPerformanceCounter(&down_time)) {
                 down_time = cycle_start;
