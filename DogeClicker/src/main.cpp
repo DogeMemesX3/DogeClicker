@@ -363,6 +363,9 @@ struct AppState {
                 200.0
             );
 
+            // Variance is overridden to 3.0 in MakeEngineSettings. The
+            // in-memory profile value stays at 0 to keep the UI consistent
+            // (no visible variance control).
             profile.cps_variance = 0.0;
 
             profile.click_duty_cycle = std::clamp(
@@ -426,7 +429,11 @@ struct AppState {
             200.0
         );
 
-        settings.cps_variance = 0.0;
+        // Small natural timing jitter breaks the perfectly-periodic
+        // signature anti-cheat (Roblox Hyperion) flags on SendInput
+        // streams. ±3% is invisible to human gameplay but enough to
+        // make the click cadence look non-synthetic.
+        settings.cps_variance = 3.0;
 
         settings.click_duty_cycle = std::clamp(
             std::isfinite(profile.click_duty_cycle)
