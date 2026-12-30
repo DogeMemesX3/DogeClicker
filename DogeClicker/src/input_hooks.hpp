@@ -592,18 +592,28 @@ private:
                 return 1;
             }
         } else {
-            const bool was_down =
-                trigger_down_.exchange(
-                    false,
-                    std::memory_order_acq_rel
-                );
+            // Verify the physical key is actually released before honoring
+            // this UP event. Anti-cheat (Roblox Hyperion) and Windows
+            // focus-change handlers can emit spurious UP events while the
+            // key is still physically held; rejecting them prevents Hold
+            // mode from flipping to IDLE mid-hold.
+            const bool physically_held =
+                (GetAsyncKeyState(virtual_key) & 0x8000) != 0;
 
-            const int mode =
-                trigger_mode_.load(std::memory_order_relaxed);
+            if (!physically_held) {
+                const bool was_down =
+                    trigger_down_.exchange(
+                        false,
+                        std::memory_order_acq_rel
+                    );
 
-            if (was_down &&
-                mode == static_cast<int>(TriggerMode::Hold)) {
-                engine_.SetActive(false);
+                const int mode =
+                    trigger_mode_.load(std::memory_order_relaxed);
+
+                if (was_down &&
+                    mode == static_cast<int>(TriggerMode::Hold)) {
+                    engine_.SetActive(false);
+                }
             }
 
             if (trigger_down_blocked_.exchange(
@@ -689,18 +699,49 @@ private:
                 return 1;
             }
         } else {
-            const bool was_down =
-                trigger_down_.exchange(
-                    false,
-                    std::memory_order_acq_rel
-                );
+            // Mirror keyboard handling: verify the physical button is
+            // actually released before honoring this UP event.
+            int vk_check = 0;
+            switch (mouse_code) {
+                case static_cast<int>(MouseTriggerButton::Left):
+                    vk_check = VK_LBUTTON;
+                    break;
 
-            const int mode =
-                trigger_mode_.load(std::memory_order_relaxed);
+                case static_cast<int>(MouseTriggerButton::Right):
+                    vk_check = VK_RBUTTON;
+                    break;
 
-            if (was_down &&
-                mode == static_cast<int>(TriggerMode::Hold)) {
-                engine_.SetActive(false);
+                case static_cast<int>(MouseTriggerButton::Middle):
+                    vk_check = VK_MBUTTON;
+                    break;
+
+                case static_cast<int>(MouseTriggerButton::X1):
+                    vk_check = VK_XBUTTON1;
+                    break;
+
+                case static_cast<int>(MouseTriggerButton::X2):
+                    vk_check = VK_XBUTTON2;
+                    break;
+            }
+
+            const bool physically_held =
+                (vk_check != 0) &&
+                ((GetAsyncKeyState(vk_check) & 0x8000) != 0);
+
+            if (!physically_held) {
+                const bool was_down =
+                    trigger_down_.exchange(
+                        false,
+                        std::memory_order_acq_rel
+                    );
+
+                const int mode =
+                    trigger_mode_.load(std::memory_order_relaxed);
+
+                if (was_down &&
+                    mode == static_cast<int>(TriggerMode::Hold)) {
+                    engine_.SetActive(false);
+                }
             }
 
             if (trigger_down_blocked_.exchange(
@@ -925,4 +966,4 @@ private:
     inline static std::atomic<InputHooks*> active_instance_{nullptr};
 };
 
-} // namespace autoclicker[cite: 6]
+} // namespace autoclicker
