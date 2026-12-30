@@ -37,9 +37,6 @@
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
 
-// -----------------------------------------------------------------------------
-// Forward declaration of the Win32 backend's WndProc handler (global scope).
-// -----------------------------------------------------------------------------
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
     HWND hWnd,
     UINT msg,
@@ -67,7 +64,7 @@ constexpr wchar_t WINDOW_CLASS_NAME[] = L"PortableAutoClickerWindow";
 constexpr wchar_t WINDOW_TITLE[] = L"Portable AutoClicker";
 
 constexpr float BASE_WINDOW_WIDTH = 524.0f;
-constexpr float BASE_WINDOW_HEIGHT = 680.0f;
+constexpr float BASE_WINDOW_HEIGHT = 710.0f;
 
 constexpr float BASE_FONT_SIZE = 15.5f;
 constexpr float HEADER_HEIGHT = 38.0f;
@@ -76,12 +73,12 @@ constexpr double MIN_VARIANCE_CPS = 0.0;
 constexpr double MAX_VARIANCE_CPS = 10.0;
 
 // Render pacing (ms). UI-only; does NOT affect ClickEngine timing.
-constexpr ULONGLONG ACTIVE_FRAME_INTERVAL_MS = 33;  // ~30 FPS max when interacting
-constexpr ULONGLONG BUSY_FRAME_INTERVAL_MS = 100;   // 10 FPS when clicking in background
-constexpr ULONGLONG IDLE_FRAME_INTERVAL_MS = 500;   // 2 FPS when idle visible
+constexpr ULONGLONG ACTIVE_FRAME_INTERVAL_MS = 33;
+constexpr ULONGLONG BUSY_FRAME_INTERVAL_MS = 100;
+constexpr ULONGLONG IDLE_FRAME_INTERVAL_MS = 500;
 
 // -----------------------------------------------------------------------------
-// Black & green color palette
+// Color palette
 // -----------------------------------------------------------------------------
 
 constexpr ImVec4 MakeColor(
@@ -123,8 +120,6 @@ struct GraphicsState {
 
     bool Initialize(HWND hwnd) noexcept {
         DXGI_SWAP_CHAIN_DESC swap_desc{};
-        // Single backbuffer with DXGI_SWAP_EFFECT_DISCARD (BitBlt model) saves
-        // one full-size backbuffer in RAM vs BufferCount = 2.
         swap_desc.BufferCount = 1;
         swap_desc.BufferDesc.Width = 0;
         swap_desc.BufferDesc.Height = 0;
@@ -323,8 +318,6 @@ struct AppState {
 
     std::array<char, 96> new_profile_name{};
 
-    // Cached binding names so DrawMainWindow does zero heap allocations and
-    // zero Win32 key-name queries per frame.
     std::string cached_trigger_name;
     std::string cached_panic_name;
 
@@ -386,10 +379,8 @@ struct AppState {
                 200.0
             );
 
-            // Exact CPS: variance disabled.
             profile.cps_variance = 0.0;
 
-            // Duty cycle allows 0% through 95%.
             profile.click_duty_cycle = std::clamp(
                 std::isfinite(profile.click_duty_cycle)
                     ? profile.click_duty_cycle
@@ -398,7 +389,6 @@ struct AppState {
                 95.0
             );
 
-            // No hidden hold floor.
             profile.min_hold_floor_ms = 0.0;
         }
 
@@ -735,7 +725,7 @@ void AppState::RefreshBindingLabels() {
 }
 
 // -----------------------------------------------------------------------------
-// ImGui style and font setup (clean black & green theme)
+// ImGui style and font setup
 // -----------------------------------------------------------------------------
 
 void ApplyStyle(float dpi_scale) {
@@ -840,8 +830,6 @@ void BuildFontAtlas(float dpi_scale) {
         ) &&
         !filesystem_error) {
         ImFontConfig font_config{};
-        // 2x1 oversampling + PixelSnapH keeps horizontal text crisp while
-        // using half the atlas memory of 2x2.
         font_config.OversampleH = 2;
         font_config.OversampleV = 1;
         font_config.PixelSnapH = true;
@@ -888,13 +876,8 @@ bool InitializeImGui(AppState& app) {
         return false;
     }
 
-    // ImGui_ImplDX11_Init() does not upload the font atlas immediately;
-    // create device objects first so the GPU texture is built from valid
-    // TexPixels data.
     ImGui_ImplDX11_CreateDeviceObjects();
 
-    // Now the GPU texture exists. Free CPU copies of the font atlas and the
-    // raw TTF input data. (Freed BEFORE upload this caused garbled text.)
     io.Fonts->ClearTexData();
     io.Fonts->ClearInputData();
 
@@ -915,7 +898,6 @@ void RebuildDpiResources(AppState& app) {
 
     ImGui_ImplDX11_CreateDeviceObjects();
 
-    // Re-uploaded to GPU; drop CPU copies and raw TTF input again.
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->ClearTexData();
     io.Fonts->ClearInputData();
@@ -974,7 +956,7 @@ void ProcessPendingCapture(AppState& app) {
 }
 
 // -----------------------------------------------------------------------------
-// Card layout helper (modern dark card)
+// Card layout helper
 // -----------------------------------------------------------------------------
 
 struct CardLayout {
@@ -1033,7 +1015,7 @@ struct CardLayout {
 };
 
 // -----------------------------------------------------------------------------
-// Custom mouse selector graphic (clean capsule mouse in dark/green theme)
+// Custom mouse selector graphic
 // -----------------------------------------------------------------------------
 
 void DrawMouseSelector(
@@ -1101,14 +1083,11 @@ void DrawMouseSelector(
     const ImU32 btn_active  = ImGui::ColorConvertFloat4ToU32(MakeColor(36, 118, 26));
     const ImU32 btn_sel     = ImGui::ColorConvertFloat4ToU32(COLOR_GREEN);
 
-    // Body silhouette
     dl->AddRectFilled(min, max, body_fill, rounding);
     dl->AddRect(min, max, body_border, rounding, 0, 1.5f);
 
-    // Clip buttons to silhouette
     dl->PushClipRect(min, max, true);
 
-    // Left button
     ImU32 left_col = btn_normal;
     if (target_button == MouseButton::Left) {
         left_col = btn_active;
@@ -1124,7 +1103,6 @@ void DrawMouseSelector(
         ImDrawFlags_RoundCornersTopLeft
     );
 
-    // Right button
     ImU32 right_col = btn_normal;
     if (target_button == MouseButton::Right) {
         right_col = btn_active;
@@ -1140,7 +1118,6 @@ void DrawMouseSelector(
         ImDrawFlags_RoundCornersTopRight
     );
 
-    // Middle scroll wheel
     ImU32 mid_col = ImGui::ColorConvertFloat4ToU32(MakeColor(64, 72, 82));
     if (target_button == MouseButton::Middle) {
         mid_col = btn_active;
@@ -1174,7 +1151,6 @@ void DrawMouseSelector(
 
     dl->PopClipRect();
 
-    // Divider lines
     dl->AddLine(
         ImVec2(min.x, min.y + top_h),
         ImVec2(max.x, min.y + top_h),
@@ -1188,7 +1164,6 @@ void DrawMouseSelector(
         1.5f
     );
 
-    // Subtle green rim on selected side
     if (target_button == MouseButton::Left) {
         dl->AddRect(
             min,
@@ -1220,7 +1195,7 @@ void DrawMouseSelector(
 }
 
 // -----------------------------------------------------------------------------
-// Window header (clean dark bar with status pill only; no title text)
+// Window header (status pill only; no title text)
 // -----------------------------------------------------------------------------
 
 void DrawWindowHeader(AppState& app) {
@@ -1254,7 +1229,6 @@ void DrawWindowHeader(AppState& app) {
         1.0f
     );
 
-    // Status pill on left (no title text).
     const bool active = app.engine.IsActive();
     const char* status_label = active ? "ACTIVE" : "IDLE";
 
@@ -1302,7 +1276,6 @@ void DrawWindowHeader(AppState& app) {
         status_label
     );
 
-    // Drag area from right of badge to min/close buttons.
     const float drag_left = 100.0f * dpi;
     const float buttons_width = 76.0f * dpi;
     const float drag_width =
@@ -1358,7 +1331,6 @@ void DrawWindowHeader(AppState& app) {
         app.dragging_window = false;
     }
 
-    // Min / Close buttons
     ImGui::SetCursorScreenPos(
         ImVec2(
             window_position.x + window_size.x - 72.0f * dpi,
@@ -1392,7 +1364,7 @@ void DrawWindowHeader(AppState& app) {
 }
 
 // -----------------------------------------------------------------------------
-// Main unified dark/green UI
+// Main UI
 // -----------------------------------------------------------------------------
 
 void DrawMainWindow(AppState& app) {
@@ -1442,7 +1414,16 @@ void DrawMainWindow(AppState& app) {
     // CARD 1: ACTIVATION
     // =========================================================================
     {
-        CardLayout card("ACTIVATION", card_width, 108.0f * dpi, dpi);
+        CardLayout card("ACTIVATION", card_width, 138.0f * dpi, dpi);
+
+        // When low-level input hooks could not be installed (security
+        // software, restricted account, etc.), the activation controls
+        // cannot function. Disable them so the user does not click SELECT
+        // and get stuck on "PRESS A KEY..." forever.
+        const bool hooks_offline = !app.hooks_ready;
+        if (hooks_offline) {
+            ImGui::BeginDisabled();
+        }
 
         // Row 1: Activation key + SELECT...
         ImGui::SetCursorScreenPos(card.content);
@@ -1587,6 +1568,30 @@ void DrawMainWindow(AppState& app) {
             );
         }
 
+        // Row 3: Block Original Input
+        const float row3_y = card.content.y + 76.0f * dpi;
+
+        ImGui::SetCursorScreenPos(
+            ImVec2(card.content.x, row3_y)
+        );
+
+        bool block_original = profile.block_original_input;
+
+        if (ImGui::Checkbox("Block Original Input", &block_original)) {
+            profile.block_original_input = block_original;
+            app.ApplyHookSettings();
+        }
+
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip(
+                "Swallows the physical trigger DOWN and UP events so only autoclicker clicks reach the game."
+            );
+        }
+
+        if (hooks_offline) {
+            ImGui::EndDisabled();
+        }
+
         card.Advance(dpi);
     }
 
@@ -1600,7 +1605,6 @@ void DrawMainWindow(AppState& app) {
         const float mouse_cy = card.content.y + 80.0f * dpi;
         const ImVec2 mouse_center(center_x, mouse_cy);
 
-        // Top: Middle mouse radio
         {
             const char* mid_label = "Middle Mouse Button (Scroll Wheel)";
             const float text_w = ImGui::CalcTextSize(mid_label).x;
@@ -1624,7 +1628,6 @@ void DrawMainWindow(AppState& app) {
             }
         }
 
-        // Left: Left mouse radio
         {
             ImGui::SetCursorScreenPos(
                 ImVec2(
@@ -1642,7 +1645,6 @@ void DrawMainWindow(AppState& app) {
             }
         }
 
-        // Right: Right mouse radio
         {
             ImGui::SetCursorScreenPos(
                 ImVec2(
@@ -1660,7 +1662,6 @@ void DrawMainWindow(AppState& app) {
             }
         }
 
-        // Center mouse graphic
         {
             MouseButton selected = profile.target_mouse_button;
             bool mouse_clicked = false;
@@ -1732,7 +1733,6 @@ void DrawMainWindow(AppState& app) {
             engine_changed = true;
         }
 
-        // Minus / Plus buttons
         ImGui::SetCursorScreenPos(
             ImVec2(minus_x, card.content.y - 2.0f * dpi)
         );
@@ -1784,7 +1784,7 @@ void DrawMainWindow(AppState& app) {
                 &duty,
                 0.0,
                 0.0,
-                "%.1f",
+                "%.2f",
                 ImGuiInputTextFlags_CharsDecimal
             )) {
             if (std::isfinite(duty)) {
@@ -1866,7 +1866,6 @@ void DrawMainWindow(AppState& app) {
         );
         ImGui::TextColored(COLOR_GREEN, "%s", summary);
 
-        // Thin hold/release bar inside card
         const float bar_y = row3_y + 20.0f * dpi;
         const float bar_x = card.content.x;
         const float bar_w = card.inner_width;
@@ -1907,7 +1906,6 @@ void DrawMainWindow(AppState& app) {
         const float btn_w = 68.0f * dpi;
         const float del_x = save_x + btn_w + 6.0f * dpi;
 
-        // Row 1: Profile + Save + Delete
         ImGui::SetCursorScreenPos(card.content);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted("Profile");
@@ -1984,7 +1982,6 @@ void DrawMainWindow(AppState& app) {
             ImGui::EndDisabled();
         }
 
-        // Row 2: New profile + Create + Always on Top
         const float row2_y = card.content.y + 36.0f * dpi;
 
         ImGui::SetCursorScreenPos(
@@ -2040,7 +2037,6 @@ void DrawMainWindow(AppState& app) {
             }
         }
 
-        // Always on Top
         {
             bool always_on_top = profile.always_on_top;
             ImGui::SetCursorScreenPos(
@@ -2052,7 +2048,6 @@ void DrawMainWindow(AppState& app) {
             }
         }
 
-        // Row 3: Only show notice if non-empty; otherwise quiet hint.
         ImGui::SetCursorScreenPos(
             ImVec2(card.content.x, card.content.y + 68.0f * dpi)
         );
@@ -2085,7 +2080,6 @@ void DrawMainWindow(AppState& app) {
             )
         );
 
-        // 3 colors pushed for SAVE
         ImGui::PushStyleColor(ImGuiCol_Button, COLOR_GREEN_DARK);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MakeColor(45, 145, 30));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, MakeColor(25, 95, 18));
@@ -2096,7 +2090,6 @@ void DrawMainWindow(AppState& app) {
 
         ImGui::SameLine(0.0f, 8.0f * dpi);
 
-        // 3 more colors pushed for EXIT (total 6)
         ImGui::PushStyleColor(ImGuiCol_Button, MakeColor(34, 38, 44));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MakeColor(50, 58, 66));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, MakeColor(65, 75, 85));
@@ -2105,10 +2098,8 @@ void DrawMainWindow(AppState& app) {
             PostMessageW(app.hwnd, WM_CLOSE, 0, 0);
         }
 
-        // Pop all 6 colors
         ImGui::PopStyleColor(6);
 
-        // Status text bottom left
         ImGui::SetCursorPos(
             ImVec2(margin_x, footer_y + 6.0f * dpi)
         );
